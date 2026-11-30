@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -7,9 +8,14 @@ import 'data/expense_store.dart';
 import 'data/group_store.dart';
 import 'data/places_store.dart';
 import 'data/trip_store.dart';
+import 'firebase_options.dart';
 import 'ui/app_theme.dart';
 
-void main() => runApp(const TripMateApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  runApp(const TripMateApp());
+}
 
 class TripMateApp extends StatelessWidget {
   const TripMateApp({super.key});
