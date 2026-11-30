@@ -44,11 +44,11 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Firebase config files (keep API keys out of the public repo)
-google-services.json
-GoogleService-Info.plist
-firebase_options.dart
+# Firebase service account credentials and debug logs (never commit)
+*-firebase-adminsdk-*.json
+firebase-debug.log
+firebase-debug.*.log
 
-# Local secrets (e.g. Google Places API key)
+# Local secrets
 .env
 .env.*

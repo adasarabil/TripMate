@@ -1,0 +1,35 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "tripmate-310",
+          "appId": "1:689392687933:android:05d8684b000aa3b8ff8354",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "tripmate-310",
+          "appId": "1:689392687933:ios:55265d0c4e0cb1c3ff8354",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "tripmate-310",
+          "configurations": {
+            "android": "1:689392687933:android:05d8684b000aa3b8ff8354",
+            "ios": "1:689392687933:ios:55265d0c4e0cb1c3ff8354"
+          }
+        }
+      }
+    }
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true
+    }
+  }
+}
