@@ -52,3 +52,6 @@ firebase-debug.*.log
 # Local secrets
 .env
 .env.*
+
+# Local planning notes
+STEP3_PLAN.md
