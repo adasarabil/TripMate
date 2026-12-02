@@ -1,5 +1,9 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/activity.dart';
+
+export '../models/activity.dart';
+
 enum PlaceType {
   food('Food'),
   activity('Activity');
@@ -7,27 +11,6 @@ enum PlaceType {
   const PlaceType(this.label);
 
   final String label;
-}
-
-class Activity {
-  const Activity({
-    required this.id,
-    required this.tripId,
-    required this.stopId,
-    required this.start,
-    required this.title,
-    this.location,
-    this.note,
-  });
-
-  final String id;
-  final String tripId;
-  final String stopId;
-
-  final DateTime start;
-  final String title;
-  final String? location;
-  final String? note;
 }
 
 class PlaceLog {
