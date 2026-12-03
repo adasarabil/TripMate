@@ -1,33 +1,14 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/activity.dart';
+import '../models/nearby_place.dart';
 import '../models/place_log.dart';
 import '../models/place_type.dart';
 
 export '../models/activity.dart';
+export '../models/nearby_place.dart';
 export '../models/place_log.dart';
 export '../models/place_type.dart';
-
-class NearbyPlace {
-  const NearbyPlace({
-    required this.id,
-    required this.tripId,
-    required this.stopId,
-    required this.name,
-    required this.type,
-    required this.distanceMeters,
-    required this.description,
-  });
-
-  final String id;
-  final String tripId;
-  final String stopId;
-  final String name;
-  final PlaceType type;
-
-  final int distanceMeters;
-  final String description;
-}
 
 class PlacesStore extends ChangeNotifier {
   final List<Activity> _activities = List.of(_seedActivities);
