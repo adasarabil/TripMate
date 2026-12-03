@@ -1,85 +1,14 @@
 import 'package:flutter/foundation.dart';
 
-enum PlaceType {
-  food('Food'),
-  activity('Activity');
+import '../models/activity.dart';
+import '../models/nearby_place.dart';
+import '../models/place_log.dart';
+import '../models/place_type.dart';
 
-  const PlaceType(this.label);
-
-  final String label;
-}
-
-class Activity {
-  const Activity({
-    required this.id,
-    required this.tripId,
-    required this.stopId,
-    required this.start,
-    required this.title,
-    this.location,
-    this.note,
-  });
-
-  final String id;
-  final String tripId;
-  final String stopId;
-
-  final DateTime start;
-  final String title;
-  final String? location;
-  final String? note;
-}
-
-class PlaceLog {
-  const PlaceLog({
-    required this.id,
-    required this.tripId,
-    required this.stopId,
-    required this.name,
-    required this.type,
-    required this.rating,
-    required this.authorId,
-    this.placeId,
-    this.note,
-    this.location,
-    this.imageUrl,
-  });
-
-  final String id;
-  final String tripId;
-  final String stopId;
-  final String name;
-  final PlaceType type;
-
-  final int rating;
-  final String authorId;
-
-  final String? placeId;
-  final String? note;
-  final String? location;
-  final String? imageUrl;
-}
-
-class NearbyPlace {
-  const NearbyPlace({
-    required this.id,
-    required this.tripId,
-    required this.stopId,
-    required this.name,
-    required this.type,
-    required this.distanceMeters,
-    required this.description,
-  });
-
-  final String id;
-  final String tripId;
-  final String stopId;
-  final String name;
-  final PlaceType type;
-
-  final int distanceMeters;
-  final String description;
-}
+export '../models/activity.dart';
+export '../models/nearby_place.dart';
+export '../models/place_log.dart';
+export '../models/place_type.dart';
 
 class PlacesStore extends ChangeNotifier {
   final List<Activity> _activities = List.of(_seedActivities);
