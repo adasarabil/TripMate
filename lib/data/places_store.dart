@@ -1,47 +1,12 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/activity.dart';
+import '../models/place_log.dart';
+import '../models/place_type.dart';
 
 export '../models/activity.dart';
-
-enum PlaceType {
-  food('Food'),
-  activity('Activity');
-
-  const PlaceType(this.label);
-
-  final String label;
-}
-
-class PlaceLog {
-  const PlaceLog({
-    required this.id,
-    required this.tripId,
-    required this.stopId,
-    required this.name,
-    required this.type,
-    required this.rating,
-    required this.authorId,
-    this.placeId,
-    this.note,
-    this.location,
-    this.imageUrl,
-  });
-
-  final String id;
-  final String tripId;
-  final String stopId;
-  final String name;
-  final PlaceType type;
-
-  final int rating;
-  final String authorId;
-
-  final String? placeId;
-  final String? note;
-  final String? location;
-  final String? imageUrl;
-}
+export '../models/place_log.dart';
+export '../models/place_type.dart';
 
 class NearbyPlace {
   const NearbyPlace({
