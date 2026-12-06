@@ -1,3 +1,9 @@
+import '../models/app_user.dart';
+
+export '../models/app_user.dart';
+
+typedef DemoUser = AppUser;
+
 class Trip {
   const Trip({
     required this.id,
@@ -54,20 +60,6 @@ class Group {
   final String inviteCode;
   final String ownerId;
   final List<String> memberIds;
-}
-
-class DemoUser {
-  const DemoUser({
-    required this.id,
-    required this.username,
-    required this.displayName,
-    required this.email,
-  });
-
-  final String id;
-  final String username;
-  final String displayName;
-  final String email;
 }
 
 const demoUsers = <String, DemoUser>{
