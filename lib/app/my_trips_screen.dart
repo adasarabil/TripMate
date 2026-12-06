@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../data/demo_models.dart';
+import '../data/demo_models.dart' show Trip, demoUsers;
 import '../data/group_store.dart';
 import '../data/trip_store.dart';
+import '../models/models.dart';
 import '../ui/app_theme.dart';
 import '../ui/app_widgets.dart';
 import 'demo_session.dart';
@@ -45,8 +46,8 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     final userId = context.select(
       (DemoSession session) => session.currentUserId,
     );
-    final user = demoUsers[userId];
-    final firstName = user?.displayName.split(' ').first;
+    final AppUser? user = demoUsers[userId];
+    final firstName = user?.firstName;
     final store = context.watch<TripStore>();
     final groups = context.watch<GroupStore>();
     final upcoming = <Trip>[];
@@ -71,7 +72,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                 radius: 15,
                 backgroundColor: theme.colorScheme.surface,
                 foregroundColor: theme.colorScheme.onSurface,
-                child: Text(firstName?.characters.first ?? 'A'),
+                child: Text(user?.initial ?? 'A'),
               ),
             ),
           ),
