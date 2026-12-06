@@ -200,6 +200,13 @@ class DiscoverLoadState extends StatelessWidget {
   }
 }
 
+/// A short message at the bottom of the screen after a save or removal.
+void showDiscoverMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
 Future<bool> confirmRemoval(BuildContext context, String name) async {
   final confirmed = await showDialog<bool>(
     context: context,

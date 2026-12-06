@@ -44,12 +44,14 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
     );
     if (mounted && result is DateTime) {
       setState(() => _day = DateUtils.dateOnly(result));
+      showDiscoverMessage(context, 'Activity added');
     }
   }
 
   Future<void> _removeActivity(Activity activity) async {
     if (await confirmRemoval(context, activity.title) && mounted) {
       context.read<PlacesStore>().removeActivity(activity.id);
+      showDiscoverMessage(context, 'Removed ${activity.title}');
     }
   }
 

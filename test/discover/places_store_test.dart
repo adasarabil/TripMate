@@ -116,6 +116,37 @@ void main() {
     expect(store.logForPlace('balkan-tour', 'rome-trevi'), isNull);
   });
 
+  test('editing a log keeps its id, author and nearby place', () {
+    final store = PlacesStore();
+    final log = store.logForPlace(_trip, 'rome-da-enzo')!;
+    final updated = store.updateLog(
+      id: log.id,
+      stopId: 'rome',
+      name: '  Da Enzo  ',
+      type: PlaceType.food,
+      rating: 3,
+      note: ' ',
+    );
+    expect(updated, isTrue);
+
+    final edited = store.logForPlace(_trip, 'rome-da-enzo')!;
+    expect(edited.id, log.id);
+    expect(edited.authorId, log.authorId);
+    expect(edited.name, 'Da Enzo');
+    expect(edited.rating, 3);
+    expect(edited.note, isNull);
+    expect(
+      store.updateLog(
+        id: 'missing',
+        stopId: 'rome',
+        name: 'x',
+        type: PlaceType.food,
+        rating: 1,
+      ),
+      isFalse,
+    );
+  });
+
   group('with a Firestore service', () {
     late _FakeService service;
     late PlacesStore store;

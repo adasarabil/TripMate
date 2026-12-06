@@ -257,6 +257,43 @@ class PlacesStore extends ChangeNotifier {
     return id;
   }
 
+  /// Changes an existing log. The trip, author and linked nearby place stay
+  /// the same; returns false if there is no log with this [id].
+  bool updateLog({
+    required String id,
+    required String stopId,
+    required String name,
+    required PlaceType type,
+    required int rating,
+    String? note,
+    String? location,
+  }) {
+    assert(rating >= 1 && rating <= 5);
+    final index = _logs.indexWhere((log) => log.id == id);
+    if (index == -1) return false;
+    final old = _logs[index];
+    final updated = PlaceLog(
+      id: id,
+      tripId: old.tripId,
+      stopId: stopId,
+      name: name.trim(),
+      type: type,
+      rating: rating,
+      authorId: old.authorId,
+      placeId: old.placeId,
+      note: _optional(note),
+      location: _optional(location),
+      imageUrl: old.imageUrl,
+    );
+    _logs[index] = updated;
+    notifyListeners();
+    _write((service) => service.updateLog(updated), () {
+      final now = _logs.indexWhere((log) => log.id == id);
+      if (now != -1) _logs[now] = old;
+    });
+    return true;
+  }
+
   bool removeLog(String id) {
     final index = _logs.indexWhere((log) => log.id == id);
     if (index == -1) return false;

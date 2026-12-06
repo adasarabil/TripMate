@@ -132,6 +132,28 @@ void main() {
     expect(places.logCountForTrips({_trip}), count);
   });
 
+  testWidgets('A place log can be edited from its card', (tester) async {
+    final places = await _open(tester, AppRoute.tripDetail, _trip);
+    await _tap(tester, find.text('Places'));
+
+    await _tap(tester, find.byTooltip('Edit Colosseum'));
+    expect(find.text('Edit Place Log'), findsOneWidget);
+    final name = tester.widget<TextFormField>(
+      find.byKey(const Key('log-name')),
+    );
+    expect(name.controller!.text, 'Colosseum');
+
+    await tester.enterText(find.byKey(const Key('log-name')), 'Colosseo');
+    await _tap(tester, find.byTooltip('2 stars'));
+    await _tap(tester, _filled('Save Changes'));
+
+    expect(find.text('Edit Place Log'), findsNothing);
+    expect(find.text('Colosseum'), findsNothing);
+    expect(find.text('Colosseo'), findsOneWidget);
+    expect(find.text('Changes saved'), findsOneWidget);
+    expect(places.logForPlace(_trip, 'rome-colosseum')?.rating, 2);
+  });
+
   testWidgets('Nearby lists places nearest first', (tester) async {
     await _open(tester, AppRoute.nearby, const CityStopArgs(_trip, 'rome'));
 

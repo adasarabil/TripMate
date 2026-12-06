@@ -104,11 +104,16 @@ class _NearbyScreenState extends State<NearbyScreen> {
                     key: ValueKey(place.id),
                     place: place,
                     log: store.logForPlace(args.tripId, place.id),
-                    onLog: () => Navigator.pushNamed<Object?>(
-                      context,
-                      AppRoute.addPlaceLog,
-                      arguments: PlaceFormArgs(args.tripId, stop.id, place),
-                    ),
+                    onLog: () async {
+                      final result = await Navigator.pushNamed<Object?>(
+                        context,
+                        AppRoute.addPlaceLog,
+                        arguments: PlaceFormArgs(args.tripId, stop.id, place),
+                      );
+                      if (context.mounted && result is String) {
+                        showDiscoverMessage(context, 'Place log saved');
+                      }
+                    },
                   ),
             ],
           ],

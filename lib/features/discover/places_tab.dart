@@ -32,11 +32,24 @@ class _PlacesTabState extends State<PlacesTab> {
       _stopId = result;
       _type = null;
     });
+    showDiscoverMessage(context, 'Place log saved');
+  }
+
+  Future<void> _editLog(PlaceLog log) async {
+    final result = await Navigator.pushNamed<Object?>(
+      context,
+      AppRoute.addPlaceLog,
+      arguments: PlaceFormArgs.edit(log),
+    );
+    if (!mounted || result is! String) return;
+    setState(() => _stopId = result);
+    showDiscoverMessage(context, 'Changes saved');
   }
 
   Future<void> _removeLog(PlaceLog log) async {
     if (await confirmRemoval(context, log.name) && mounted) {
       context.read<PlacesStore>().removeLog(log.id);
+      showDiscoverMessage(context, 'Removed ${log.name}');
     }
   }
 
@@ -122,6 +135,7 @@ class _PlacesTabState extends State<PlacesTab> {
               _PlaceLogCard(
                 key: ValueKey(log.id),
                 log: log,
+                onEdit: () => _editLog(log),
                 onRemove: () => _removeLog(log),
               ),
         ],
@@ -140,9 +154,15 @@ class _PlacesTabState extends State<PlacesTab> {
 }
 
 class _PlaceLogCard extends StatelessWidget {
-  const _PlaceLogCard({super.key, required this.log, required this.onRemove});
+  const _PlaceLogCard({
+    super.key,
+    required this.log,
+    required this.onEdit,
+    required this.onRemove,
+  });
 
   final PlaceLog log;
+  final VoidCallback onEdit;
   final VoidCallback onRemove;
 
   @override
@@ -190,6 +210,11 @@ class _PlaceLogCard extends StatelessWidget {
                       ),
                   ],
                 ),
+              ),
+              IconButton(
+                tooltip: 'Edit ${log.name}',
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined, size: 16),
               ),
               IconButton(
                 tooltip: 'Remove ${log.name}',

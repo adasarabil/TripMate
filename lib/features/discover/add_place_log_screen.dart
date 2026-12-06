@@ -19,12 +19,17 @@ class AddPlaceLogScreen extends StatefulWidget {
 
 class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final _name = TextEditingController(text: widget.args.place?.name);
-  final _note = TextEditingController();
-  final _location = TextEditingController();
+  /// The log being edited, or null when adding a new one.
+  late final _editing = widget.args.log;
+  late final _name = TextEditingController(
+    text: _editing?.name ?? widget.args.place?.name,
+  );
+  late final _note = TextEditingController(text: _editing?.note);
+  late final _location = TextEditingController(text: _editing?.location);
   late String? _stopId = widget.args.stopId;
-  late var _type = widget.args.place?.type ?? PlaceType.food;
-  int? _rating;
+  late var _type =
+      _editing?.type ?? widget.args.place?.type ?? PlaceType.food;
+  late int? _rating = _editing?.rating;
   var _submitted = false;
   var _saved = false;
 
@@ -49,17 +54,31 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
     if (stop == null) return;
 
     _saved = true;
-    context.read<PlacesStore>().addLog(
-      tripId: widget.args.tripId,
-      stopId: stop.id,
-      name: _name.text,
-      type: _type,
-      rating: _rating!,
-      authorId: context.read<DemoSession>().currentUserId,
-      placeId: widget.args.place?.id,
-      note: _note.text,
-      location: _location.text,
-    );
+    final store = context.read<PlacesStore>();
+    final editing = _editing;
+    if (editing != null) {
+      store.updateLog(
+        id: editing.id,
+        stopId: stop.id,
+        name: _name.text,
+        type: _type,
+        rating: _rating!,
+        note: _note.text,
+        location: _location.text,
+      );
+    } else {
+      store.addLog(
+        tripId: widget.args.tripId,
+        stopId: stop.id,
+        name: _name.text,
+        type: _type,
+        rating: _rating!,
+        authorId: context.read<DemoSession>().currentUserId,
+        placeId: widget.args.place?.id,
+        note: _note.text,
+        location: _location.text,
+      );
+    }
     FocusScope.of(context).unfocus();
     Navigator.pop(context, stop.id);
   }
@@ -74,7 +93,9 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
     final stop = findStop(trip, _stopId);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Place Log')),
+      appBar: AppBar(
+        title: Text(_editing == null ? 'Add Place Log' : 'Edit Place Log'),
+      ),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -167,7 +188,7 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 FilledButton(
                   onPressed: _submit,
-                  child: const Text('Save Log'),
+                  child: Text(_editing == null ? 'Save Log' : 'Save Changes'),
                 ),
               ],
             ),

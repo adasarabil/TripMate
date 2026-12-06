@@ -124,11 +124,18 @@ class LegArgs {
 }
 
 class PlaceFormArgs {
-  const PlaceFormArgs(this.tripId, [this.stopId, this.place]);
+  const PlaceFormArgs(this.tripId, [this.stopId, this.place]) : log = null;
+
+  /// Opens the place log form to change an existing [log].
+  PlaceFormArgs.edit(PlaceLog this.log)
+    : tripId = log.tripId,
+      stopId = log.stopId,
+      place = null;
 
   final String tripId;
   final String? stopId;
   final NearbyPlace? place;
+  final PlaceLog? log;
 }
 
 class UnavailableScreen extends StatelessWidget {
