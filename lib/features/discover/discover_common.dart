@@ -172,6 +172,34 @@ class DiscoverEmptyState extends StatelessWidget {
   }
 }
 
+/// Shown instead of a list while a city stop's data is still coming from
+/// Firestore, or when it could not be loaded.
+class DiscoverLoadState extends StatelessWidget {
+  const DiscoverLoadState({
+    super.key,
+    required this.status,
+    required this.onRetry,
+  });
+
+  final LoadStatus status;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (status == LoadStatus.error) {
+      return DiscoverEmptyState(
+        message: 'Could not load this city. Check your connection.',
+        actionLabel: 'Try again',
+        onAction: onRetry,
+      );
+    }
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+      child: Center(child: CircularProgressIndicator()),
+    );
+  }
+}
+
 Future<bool> confirmRemoval(BuildContext context, String name) async {
   final confirmed = await showDialog<bool>(
     context: context,

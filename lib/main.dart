@@ -9,16 +9,21 @@ import 'data/group_store.dart';
 import 'data/places_store.dart';
 import 'data/trip_store.dart';
 import 'firebase_options.dart';
+import 'services/places_service.dart';
 import 'ui/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(const TripMateApp());
+  runApp(TripMateApp(placesService: PlacesService()));
 }
 
 class TripMateApp extends StatelessWidget {
-  const TripMateApp({super.key});
+  const TripMateApp({super.key, this.placesService});
+
+  /// Firestore access for the Discover screens. Tests leave it null, so the
+  /// places store uses its in-memory demo data instead.
+  final PlacesService? placesService;
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +32,9 @@ class TripMateApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => DemoSession()),
         ChangeNotifierProvider(create: (_) => TripStore()),
         ChangeNotifierProvider(create: (_) => GroupStore()),
-        ChangeNotifierProvider(create: (_) => PlacesStore()),
+        ChangeNotifierProvider(
+          create: (_) => PlacesStore(service: placesService),
+        ),
         ChangeNotifierProvider(create: (_) => ExpenseStore()),
       ],
       builder: (context, _) {

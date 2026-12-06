@@ -32,11 +32,13 @@ class PlacesService {
     );
   }
 
-  /// Saves a new activity and returns the id Firestore gave it.
-  /// The id inside [activity] is ignored.
-  Future<String> addActivity(Activity activity) async {
-    final doc = await _activities.add(activity.toMap());
-    return doc.id;
+  /// A fresh document id, made on the phone without a network call, so the
+  /// store can show the new activity before Firestore has saved it.
+  String newActivityId() => _activities.doc().id;
+
+  /// Saves a new activity under its own id (see [newActivityId]).
+  Future<void> addActivity(Activity activity) {
+    return _activities.doc(activity.id).set(activity.toMap());
   }
 
   Future<void> updateActivity(Activity activity) {
@@ -55,11 +57,11 @@ class PlacesService {
     );
   }
 
-  /// Saves a new log and returns the id Firestore gave it.
-  /// The id inside [log] is ignored.
-  Future<String> addLog(PlaceLog log) async {
-    final doc = await _logs.add(log.toMap());
-    return doc.id;
+  String newLogId() => _logs.doc().id;
+
+  /// Saves a new log under its own id (see [newLogId]).
+  Future<void> addLog(PlaceLog log) {
+    return _logs.doc(log.id).set(log.toMap());
   }
 
   Future<void> updateLog(PlaceLog log) {

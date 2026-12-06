@@ -65,11 +65,9 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
 
     final days = stopDays(stop);
     final selected = days.contains(_day) ? _day! : days.first;
-    final activities = context.watch<PlacesStore>().activitiesFor(
-      _tripId,
-      _stopId,
-      selected,
-    );
+    final store = context.watch<PlacesStore>()..watchStop(_tripId, _stopId);
+    final status = store.statusFor(_tripId, _stopId);
+    final activities = store.activitiesFor(_tripId, _stopId, selected);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -120,7 +118,12 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            if (activities.isEmpty)
+            if (status != LoadStatus.ready)
+              DiscoverLoadState(
+                status: status,
+                onRetry: () => store.retryStop(_tripId, _stopId),
+              )
+            else if (activities.isEmpty)
               const DiscoverEmptyState(
                 message: 'No activities for this day yet. Add one with +.',
               )

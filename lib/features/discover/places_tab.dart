@@ -62,11 +62,9 @@ class _PlacesTabState extends State<PlacesTab> {
     }
 
     final stop = findStop(trip, _stopId) ?? trip.stops.first;
-    final logs = context.watch<PlacesStore>().logsFor(
-      trip.id,
-      stop.id,
-      type: _type,
-    );
+    final store = context.watch<PlacesStore>()..watchStop(trip.id, stop.id);
+    final status = store.statusFor(trip.id, stop.id);
+    final logs = store.logsFor(trip.id, stop.id, type: _type);
 
     return Scaffold(
       body: ListView(
@@ -107,7 +105,12 @@ class _PlacesTabState extends State<PlacesTab> {
             label: const Text('Nearby my hotel'),
           ),
           const SizedBox(height: AppSpacing.lg),
-          if (logs.isEmpty)
+          if (status != LoadStatus.ready)
+            DiscoverLoadState(
+              status: status,
+              onRetry: () => store.retryStop(trip.id, stop.id),
+            )
+          else if (logs.isEmpty)
             DiscoverEmptyState(
               message: _type == null
                   ? 'No places logged in ${stop.name} yet. Add one with +.'

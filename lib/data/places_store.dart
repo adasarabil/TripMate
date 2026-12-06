@@ -1,19 +1,149 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/activity.dart';
 import '../models/nearby_place.dart';
 import '../models/place_log.dart';
 import '../models/place_type.dart';
+import '../services/places_service.dart';
 
 export '../models/activity.dart';
 export '../models/nearby_place.dart';
 export '../models/place_log.dart';
 export '../models/place_type.dart';
 
+/// Where a city stop's Discover data is while it comes from Firestore.
+enum LoadStatus { loading, ready, error }
+
+/// Holds the Discover data (activities, place logs, nearby places) for the
+/// screens.
+///
+/// With a [PlacesService] the data lives in Firestore: a screen calls
+/// [watchStop] for the city stop it shows, and the store keeps a live copy
+/// of that stop's documents. Without a service (tests, offline demo) the
+/// store starts with the built-in demo data and keeps everything in memory.
 class PlacesStore extends ChangeNotifier {
-  final List<Activity> _activities = List.of(_seedActivities);
-  final List<PlaceLog> _logs = List.of(_seedLogs);
+  PlacesStore({PlacesService? service})
+    : _service = service,
+      _activities = service == null ? List.of(_seedActivities) : [],
+      _logs = service == null ? List.of(_seedLogs) : [],
+      _nearby = service == null ? List.of(_seedNearby) : [];
+
+  final PlacesService? _service;
+  final List<Activity> _activities;
+  final List<PlaceLog> _logs;
+  final List<NearbyPlace> _nearby;
   var _sequence = 0;
+
+  /// One entry per city stop we are listening to, keyed by [_key].
+  final _subscriptions = <String, List<StreamSubscription<Object?>>>{};
+  final _statuses = <String, LoadStatus>{};
+
+  static String _key(String tripId, String stopId) => '$tripId/$stopId';
+
+  /// Whether the data for one city stop is still loading, ready or failed.
+  /// Without a service everything is already in memory, so always ready.
+  LoadStatus statusFor(String tripId, String stopId) {
+    if (_service == null) return LoadStatus.ready;
+    return _statuses[_key(tripId, stopId)] ?? LoadStatus.loading;
+  }
+
+  /// Starts listening to Firestore for one city stop. Safe to call from
+  /// build: it does nothing if we already listen to this stop, and it never
+  /// calls notifyListeners right away (only when data arrives later).
+  void watchStop(String tripId, String stopId) {
+    final service = _service;
+    final key = _key(tripId, stopId);
+    if (service == null || _subscriptions.containsKey(key)) return;
+
+    bool inStop(String t, String s) => t == tripId && s == stopId;
+
+    // The stop is ready once all three collections have answered once.
+    final answered = <String>{};
+    void onData(String part, void Function() replace) {
+      replace();
+      answered.add(part);
+      if (answered.length == 3) _statuses[key] = LoadStatus.ready;
+      notifyListeners();
+    }
+
+    void onError(Object error) {
+      debugPrint('PlacesStore: loading $key failed: $error');
+      _statuses[key] = LoadStatus.error;
+      notifyListeners();
+    }
+
+    _subscriptions[key] = [
+      service
+          .watchActivities(tripId, stopId)
+          .listen(
+            (items) => onData('activities', () {
+              _activities
+                ..removeWhere((a) => inStop(a.tripId, a.stopId))
+                ..addAll(items);
+            }),
+            onError: onError,
+          ),
+      service
+          .watchLogs(tripId, stopId)
+          .listen(
+            (items) => onData('logs', () {
+              _logs
+                ..removeWhere((log) => inStop(log.tripId, log.stopId))
+                ..addAll(items);
+            }),
+            onError: onError,
+          ),
+      service
+          .watchNearby(tripId, stopId)
+          .listen(
+            (items) => onData('nearby', () {
+              _nearby
+                ..removeWhere((place) => inStop(place.tripId, place.stopId))
+                ..addAll(items);
+            }),
+            onError: onError,
+          ),
+    ];
+  }
+
+  /// Drops the failed listeners of one city stop and starts again.
+  void retryStop(String tripId, String stopId) {
+    final key = _key(tripId, stopId);
+    for (final subscription in _subscriptions.remove(key) ?? const []) {
+      subscription.cancel();
+    }
+    _statuses.remove(key);
+    notifyListeners();
+    watchStop(tripId, stopId);
+  }
+
+  @override
+  void dispose() {
+    for (final list in _subscriptions.values) {
+      for (final subscription in list) {
+        subscription.cancel();
+      }
+    }
+    super.dispose();
+  }
+
+  /// Sends a write to Firestore. The change is already in the local lists
+  /// so the screen updates at once; if Firestore refuses it, [undo] puts
+  /// the lists back the way they were.
+  void _write(
+    Future<void> Function(PlacesService service) write,
+    void Function() undo,
+  ) {
+    final service = _service;
+    if (service == null) return;
+    write(service).catchError((Object error) {
+      debugPrint('PlacesStore: write failed: $error');
+      undo();
+      notifyListeners();
+    });
+  }
 
   List<Activity> activitiesFor(String tripId, String stopId, DateTime day) {
     return _activities
@@ -40,27 +170,36 @@ class PlacesStore extends ChangeNotifier {
     String? location,
     String? note,
   }) {
-    final id = _newId('activity', (id) => _activities.any((a) => a.id == id));
-    _activities.add(
-      Activity(
-        id: id,
-        tripId: tripId,
-        stopId: stopId,
-        start: start,
-        title: title.trim(),
-        location: _optional(location),
-        note: _optional(note),
-      ),
+    final id =
+        _service?.newActivityId() ??
+        _newId('activity', (id) => _activities.any((a) => a.id == id));
+    final activity = Activity(
+      id: id,
+      tripId: tripId,
+      stopId: stopId,
+      start: start,
+      title: title.trim(),
+      location: _optional(location),
+      note: _optional(note),
     );
+    _activities.add(activity);
     notifyListeners();
+    _write(
+      (service) => service.addActivity(activity),
+      () => _activities.removeWhere((a) => a.id == id),
+    );
     return id;
   }
 
   bool removeActivity(String id) {
-    final lengthBefore = _activities.length;
-    _activities.removeWhere((a) => a.id == id);
-    if (_activities.length == lengthBefore) return false;
+    final index = _activities.indexWhere((a) => a.id == id);
+    if (index == -1) return false;
+    final removed = _activities.removeAt(index);
     notifyListeners();
+    _write(
+      (service) => service.deleteActivity(id),
+      () => _activities.insert(index.clamp(0, _activities.length), removed),
+    );
     return true;
   }
 
@@ -94,30 +233,39 @@ class PlacesStore extends ChangeNotifier {
     String? location,
   }) {
     assert(rating >= 1 && rating <= 5);
-    final id = _newId('log', (id) => _logs.any((log) => log.id == id));
-    _logs.add(
-      PlaceLog(
-        id: id,
-        tripId: tripId,
-        stopId: stopId,
-        name: name.trim(),
-        type: type,
-        rating: rating,
-        authorId: authorId,
-        placeId: placeId,
-        note: _optional(note),
-        location: _optional(location),
-      ),
+    final id =
+        _service?.newLogId() ??
+        _newId('log', (id) => _logs.any((log) => log.id == id));
+    final log = PlaceLog(
+      id: id,
+      tripId: tripId,
+      stopId: stopId,
+      name: name.trim(),
+      type: type,
+      rating: rating,
+      authorId: authorId,
+      placeId: placeId,
+      note: _optional(note),
+      location: _optional(location),
     );
+    _logs.add(log);
     notifyListeners();
+    _write(
+      (service) => service.addLog(log),
+      () => _logs.removeWhere((other) => other.id == id),
+    );
     return id;
   }
 
   bool removeLog(String id) {
-    final lengthBefore = _logs.length;
-    _logs.removeWhere((log) => log.id == id);
-    if (_logs.length == lengthBefore) return false;
+    final index = _logs.indexWhere((log) => log.id == id);
+    if (index == -1) return false;
+    final removed = _logs.removeAt(index);
     notifyListeners();
+    _write(
+      (service) => service.deleteLog(id),
+      () => _logs.insert(index.clamp(0, _logs.length), removed),
+    );
     return true;
   }
 
@@ -127,7 +275,7 @@ class PlacesStore extends ChangeNotifier {
     PlaceType? type,
   }) {
     final seen = <String>{};
-    return _seedNearby
+    return _nearby
         .where(
           (place) =>
               place.tripId == tripId &&

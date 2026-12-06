@@ -30,7 +30,9 @@ class _NearbyScreenState extends State<NearbyScreen> {
         message: 'This city stop is no longer part of the trip.',
       );
     }
-    final store = context.watch<PlacesStore>();
+    final store = context.watch<PlacesStore>()
+      ..watchStop(args.tripId, stop.id);
+    final status = store.statusFor(args.tripId, stop.id);
     final places = store.nearbyFor(args.tripId, stop.id, type: _type);
     final theme = Theme.of(context);
     final meta = theme.textTheme.bodySmall?.copyWith(
@@ -85,7 +87,12 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 style: meta,
               ),
               const SizedBox(height: AppSpacing.md),
-              if (places.isEmpty)
+              if (status != LoadStatus.ready)
+                DiscoverLoadState(
+                  status: status,
+                  onRetry: () => store.retryStop(args.tripId, stop.id),
+                )
+              else if (places.isEmpty)
                 DiscoverEmptyState(
                   message: _type == null
                       ? 'No recommendations for ${stop.name} yet.'

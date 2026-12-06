@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripmate/data/places_store.dart';
+import 'package:tripmate/services/places_service.dart';
 
 const _trip = 'interrail-summer';
 
@@ -112,4 +115,105 @@ void main() {
     expect(store.logForPlace(_trip, 'rome-trevi')?.id, id);
     expect(store.logForPlace('balkan-tour', 'rome-trevi'), isNull);
   });
+
+  group('with a Firestore service', () {
+    late _FakeService service;
+    late PlacesStore store;
+
+    setUp(() {
+      service = _FakeService();
+      store = PlacesStore(service: service);
+    });
+
+    tearDown(() => store.dispose());
+
+    test('starts empty and loading, then shows the stop once loaded', () async {
+      expect(store.logsFor(_trip, 'rome'), isEmpty);
+      store.watchStop(_trip, 'rome');
+      expect(store.statusFor(_trip, 'rome'), LoadStatus.loading);
+
+      service.activities.add([]);
+      service.logs.add([_log('log-1')]);
+      await pumpEventQueue();
+      expect(store.statusFor(_trip, 'rome'), LoadStatus.loading);
+
+      service.nearby.add([]);
+      await pumpEventQueue();
+      expect(store.statusFor(_trip, 'rome'), LoadStatus.ready);
+      expect(store.logsFor(_trip, 'rome').map((log) => log.id), ['log-1']);
+    });
+
+    test('a failed stream shows an error and retry listens again', () async {
+      store.watchStop(_trip, 'rome');
+      service.logs.addError(Exception('offline'));
+      await pumpEventQueue();
+      expect(store.statusFor(_trip, 'rome'), LoadStatus.error);
+
+      service.reset();
+      store.retryStop(_trip, 'rome');
+      expect(store.statusFor(_trip, 'rome'), LoadStatus.loading);
+      expect(service.listens, 2);
+    });
+
+    test('a delete Firestore refuses is put back', () async {
+      store.watchStop(_trip, 'rome');
+      service.activities.add([]);
+      service.logs.add([_log('log-1')]);
+      service.nearby.add([]);
+      await pumpEventQueue();
+
+      service.failWrites = true;
+      expect(store.removeLog('log-1'), isTrue);
+      expect(store.logsFor(_trip, 'rome'), isEmpty);
+      await pumpEventQueue();
+      expect(store.logsFor(_trip, 'rome').map((log) => log.id), ['log-1']);
+    });
+  });
+}
+
+PlaceLog _log(String id) => PlaceLog(
+  id: id,
+  tripId: _trip,
+  stopId: 'rome',
+  name: 'Colosseum',
+  type: PlaceType.activity,
+  rating: 4,
+  authorId: 'naz',
+);
+
+/// Stands in for Firestore: the test decides when each stream answers.
+class _FakeService implements PlacesService {
+  var activities = StreamController<List<Activity>>();
+  var logs = StreamController<List<PlaceLog>>();
+  var nearby = StreamController<List<NearbyPlace>>();
+  var listens = 0;
+  var failWrites = false;
+
+  void reset() {
+    activities = StreamController<List<Activity>>();
+    logs = StreamController<List<PlaceLog>>();
+    nearby = StreamController<List<NearbyPlace>>();
+  }
+
+  @override
+  Stream<List<Activity>> watchActivities(String tripId, String stopId) {
+    listens++;
+    return activities.stream;
+  }
+
+  @override
+  Stream<List<PlaceLog>> watchLogs(String tripId, String stopId) =>
+      logs.stream;
+
+  @override
+  Stream<List<NearbyPlace>> watchNearby(String tripId, String stopId) =>
+      nearby.stream;
+
+  @override
+  Future<void> deleteLog(String id) async {
+    if (failWrites) throw Exception('permission denied');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
