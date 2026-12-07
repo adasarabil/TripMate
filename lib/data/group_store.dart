@@ -1,13 +1,10 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/group.dart' show InviteResult, JoinResult;
 import 'demo_fixtures.dart';
 import 'demo_models.dart';
 
-/// Result of a username invite from Group Detail.
-enum InviteResult { added, empty, unknownUser, alreadyMember, unknownGroup }
-
-/// Result of entering an invite code on Join Group.
-enum JoinResult { joined, notFound, alreadyMember }
+export '../models/group.dart' show InviteResult, JoinResult;
 
 /// Travel groups of the demo user.
 ///
