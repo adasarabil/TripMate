@@ -1,46 +1,8 @@
 import 'package:flutter/foundation.dart';
 
-enum SplitType { equal, custom }
+import '../models/expense.dart';
 
-/// One shared expense of a trip. Money is always kept in minor units
-/// (cents) so splits never lose a cent to rounding.
-class Expense {
-  Expense({
-    required this.id,
-    required this.tripId,
-    required this.description,
-    required this.amountMinor,
-    required this.paidByUserId,
-    required Map<String, int> sharesMinorById,
-    required this.splitType,
-  }) : sharesMinorById = Map.unmodifiable(sharesMinorById);
-
-  final String id;
-  final String tripId;
-  final String description;
-  final int amountMinor;
-  final String paidByUserId;
-
-  /// Member ID → that member's share. Shares always add up to [amountMinor].
-  final Map<String, int> sharesMinorById;
-  final SplitType splitType;
-}
-
-/// "[fromUserId] pays [toUserId] [amountMinor]" to settle up.
-class Settlement {
-  const Settlement({
-    required this.fromUserId,
-    required this.toUserId,
-    required this.amountMinor,
-  });
-
-  final String fromUserId;
-  final String toUserId;
-  final int amountMinor;
-
-  /// Stable key used to remember that this transfer was marked as paid.
-  String get key => '$fromUserId>$toUserId:$amountMinor';
-}
+export '../models/expense.dart';
 
 class ExpenseStore extends ChangeNotifier {
   final List<Expense> _expenses = [..._seed];
