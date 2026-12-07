@@ -2,9 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
-import '../../data/expense_store.dart';
+import '../../data/expense_store.dart' show ExpenseStore;
 import '../../data/group_store.dart';
 import '../../data/trip_store.dart';
+import '../../models/expense.dart';
 import '../../ui/app_theme.dart';
 import 'expenses_common.dart';
 
