@@ -3,8 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../../app/demo_session.dart';
 import '../../app/step22_routes.dart';
-import '../../data/expense_store.dart';
+import '../../data/expense_store.dart' show ExpenseStore;
 import '../../data/trip_store.dart';
+import '../../models/expense.dart';
 import '../../ui/app_theme.dart';
 import '../trips/trip_format.dart';
 import 'expenses_common.dart';
