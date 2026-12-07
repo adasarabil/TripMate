@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:tripmate/data/group_store.dart' as store;
 import 'package:tripmate/models/group.dart';
 import 'package:tripmate/models/user_preferences.dart';
