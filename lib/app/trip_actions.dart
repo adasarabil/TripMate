@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../data/demo_models.dart';
 import '../data/trip_store.dart';
+import '../models/models.dart';
 
 Future<bool> confirmTripRemoval(BuildContext context, Trip trip) async {
   final confirmed = await showDialog<bool>(

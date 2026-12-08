@@ -1,2 +1,12 @@
+export 'activity.dart';
 export 'app_user.dart';
+export 'city_stop.dart';
+export 'expense.dart';
+export 'group.dart';
 export 'model_parsers.dart';
+export 'nearby_place.dart';
+export 'place_log.dart';
+export 'place_type.dart';
+export 'transport_option.dart';
+export 'trip.dart';
+export 'user_preferences.dart';
