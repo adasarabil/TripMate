@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'model_parsers.dart';
 import 'place_type.dart';
 
-/// A suggested place near a city's hotel, stored in the `nearbyPlaces`
+/// A suggested place near a city's hotel, stored in the `nearby_places`
 /// collection and queried by [cityKey].
 ///
 /// Catalog places are shared by every trip, so [tripId] and [stopId] may be

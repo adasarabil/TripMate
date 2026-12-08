@@ -4,7 +4,7 @@ import 'model_parsers.dart';
 import 'place_type.dart';
 
 /// A rated place a member logged at a trip stop, stored in the
-/// `placeLogs` collection.
+/// `place_logs` collection.
 @immutable
 class PlaceLog {
   const PlaceLog({
