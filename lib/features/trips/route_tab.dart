@@ -3,7 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
 import '../../data/demo_models.dart';
-import '../../data/trip_store.dart';
+import '../../data/trip_store.dart' show TripStore;
+import '../../models/transport_option.dart';
 import '../../ui/app_theme.dart';
 import 'trip_format.dart';
 

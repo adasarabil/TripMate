@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/trip_store.dart';
+import '../../models/transport_option.dart';
 
 abstract final class TripFormat {
   static const _months = [

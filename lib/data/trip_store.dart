@@ -1,80 +1,11 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/city_stop.dart' as models;
+import '../models/transport_option.dart';
 import 'demo_fixtures.dart';
 import 'demo_models.dart';
 
-enum TransportMode {
-  bus('Bus'),
-  train('Train'),
-  flight('Flight');
-
-  const TransportMode(this.label);
-
-  final String label;
-}
-
-/// One saved way to travel a directed leg between two stops of a trip.
-class TransportOption {
-  const TransportOption({
-    required this.id,
-    required this.tripId,
-    required this.fromStopId,
-    required this.toStopId,
-    required this.mode,
-    required this.company,
-    required this.priceMinor,
-    required this.durationMinutes,
-    required this.departure,
-  });
-
-  final String id;
-  final String tripId;
-  final String fromStopId;
-  final String toStopId;
-  final TransportMode mode;
-  final String company;
-
-  /// Price in minor units (cents, kuruş) of the trip currency.
-  final int priceMinor;
-  final int durationMinutes;
-  final DateTime departure;
-
-  bool isFor(String tripId, String fromStopId, String toStopId) =>
-      this.tripId == tripId &&
-      this.fromStopId == fromStopId &&
-      this.toStopId == toStopId;
-}
-
-/// A pair of neighbouring stops in the current route order.
-class RouteLeg {
-  const RouteLeg({
-    required this.index,
-    required this.from,
-    required this.to,
-    required this.cheapest,
-  });
-
-  /// Zero-based position of the leg in the route.
-  final int index;
-  final CityStop from;
-  final CityStop to;
-  final TransportOption? cheapest;
-}
-
-class RouteCostSummary {
-  const RouteCostSummary({
-    required this.totalMinor,
-    required this.legCount,
-    required this.missingLegCount,
-  });
-
-  /// Sum of the cheapest option of every leg that has at least one option.
-  final int totalMinor;
-  final int legCount;
-  final int missingLegCount;
-
-  bool get isComplete => missingLegCount == 0;
-}
+export '../models/transport_option.dart';
 
 class TripStore extends ChangeNotifier {
   final List<Trip> _trips = List.of(DemoFixtures.trips);
@@ -252,8 +183,8 @@ class TripStore extends ChangeNotifier {
       for (var i = 0; i + 1 < trip.stops.length; i++)
         RouteLeg(
           index: i,
-          from: trip.stops[i],
-          to: trip.stops[i + 1],
+          from: _legStop(trip.stops[i]),
+          to: _legStop(trip.stops[i + 1]),
           cheapest: cheapestForLeg(
             tripId,
             trip.stops[i].id,
@@ -345,6 +276,16 @@ class TripStore extends ChangeNotifier {
 
   static DateTime _dateOnly(DateTime date) =>
       DateTime(date.year, date.month, date.day);
+
+  /// Route legs use the shared stop model instead of the demo one.
+  static models.CityStop _legStop(CityStop stop) => models.CityStop(
+    id: stop.id,
+    name: stop.name,
+    arrival: stop.arrival,
+    departure: stop.departure,
+    hotelName: stop.hotelName,
+    hotelAddress: stop.hotelAddress,
+  );
 
   static Trip _withStops(Trip trip, List<CityStop> stops) => Trip(
     id: trip.id,
