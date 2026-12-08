@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import '../models/city_stop.dart' as models;
 import '../models/transport_option.dart';
 import 'demo_fixtures.dart';
 import 'demo_models.dart';
@@ -183,8 +182,8 @@ class TripStore extends ChangeNotifier {
       for (var i = 0; i + 1 < trip.stops.length; i++)
         RouteLeg(
           index: i,
-          from: _legStop(trip.stops[i]),
-          to: _legStop(trip.stops[i + 1]),
+          from: trip.stops[i],
+          to: trip.stops[i + 1],
           cheapest: cheapestForLeg(
             tripId,
             trip.stops[i].id,
@@ -277,27 +276,8 @@ class TripStore extends ChangeNotifier {
   static DateTime _dateOnly(DateTime date) =>
       DateTime(date.year, date.month, date.day);
 
-  /// Route legs use the shared stop model instead of the demo one.
-  static models.CityStop _legStop(CityStop stop) => models.CityStop(
-    id: stop.id,
-    name: stop.name,
-    arrival: stop.arrival,
-    departure: stop.departure,
-    hotelName: stop.hotelName,
-    hotelAddress: stop.hotelAddress,
-  );
-
-  static Trip _withStops(Trip trip, List<CityStop> stops) => Trip(
-    id: trip.id,
-    title: trip.title,
-    groupId: trip.groupId,
-    start: trip.start,
-    end: trip.end,
-    currencyCode: trip.currencyCode,
-    stops: List.unmodifiable(stops),
-    coverAsset: trip.coverAsset,
-    imageUrl: trip.imageUrl,
-  );
+  static Trip _withStops(Trip trip, List<CityStop> stops) =>
+      trip.copyWith(stops: stops);
 
   static final _seedOptions = <TransportOption>[
     TransportOption(

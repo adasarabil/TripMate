@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../data/demo_models.dart' show Trip, demoUsers;
+import '../data/demo_models.dart' show demoUsers;
 import '../data/group_store.dart';
 import '../data/trip_store.dart';
 import '../models/models.dart';
