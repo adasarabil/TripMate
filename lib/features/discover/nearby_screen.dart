@@ -3,8 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
 import '../../data/demo_models.dart';
-import '../../data/places_store.dart';
+import '../../data/places_store.dart' show PlacesStore;
 import '../../data/trip_store.dart';
+import '../../models/nearby_place.dart';
+import '../../models/place_log.dart';
+import '../../models/place_type.dart';
 import '../../ui/app_theme.dart';
 import 'discover_common.dart';
 

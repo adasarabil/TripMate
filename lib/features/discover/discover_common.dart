@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/demo_models.dart';
-import '../../data/places_store.dart';
+import '../../models/place_type.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/app_widgets.dart';
 
