@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 
 import 'model_parsers.dart';
 
+export 'package:material_ui/material_ui.dart' show ThemeMode;
+
 /// Settings saved on this device: theme, language, notifications and the
 /// default currency for new trips.
 @immutable
