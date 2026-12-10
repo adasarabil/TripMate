@@ -77,7 +77,11 @@ abstract final class AppRoute {
         trips.transportOptionsScreen(args),
       (addTransportOption, LegArgs args) when hasTrip(args.tripId) =>
         trips.addTransportOptionScreen(args),
-      (addExpense, String id) when hasTrip(id) => expenses.addExpenseScreen(id),
+      (addExpense, ExpenseFormArgs args) when hasTrip(args.tripId) =>
+        expenses.addExpenseScreen(args),
+      (addExpense, String id) when hasTrip(id) => expenses.addExpenseScreen(
+        ExpenseFormArgs(id),
+      ),
       (settleUp, String id) when hasTrip(id) => expenses.settleUpScreen(id),
       (addPlaceLog, PlaceFormArgs args) when hasTrip(args.tripId) =>
         discover.addPlaceLogScreen(args),
@@ -121,6 +125,13 @@ class LegArgs {
   final String tripId;
   final String fromStopId;
   final String toStopId;
+}
+
+class ExpenseFormArgs {
+  const ExpenseFormArgs(this.tripId, [this.expenseId]);
+
+  final String tripId;
+  final String? expenseId;
 }
 
 class PlaceFormArgs {
