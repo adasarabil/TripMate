@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/group.dart';
 import '../models/model_parsers.dart';
+import 'service_exception.dart';
 
 /// Reads and writes travel groups and their invite codes.
 ///
@@ -85,92 +86,123 @@ class FirestoreGroupService implements GroupService {
           for (final doc in snapshot.docs)
             Group.fromMap(doc.data(), id: doc.id),
         ],
+      )
+      .handleError(
+        (Object error) => throw mapFirestoreException(
+          error,
+          fallback: 'Could not load your groups.',
+        ),
       );
 
   @override
-  Future<Group?> getGroup(String groupId) async {
-    final doc = await _groups.doc(groupId).get();
-    final data = doc.data();
-    return data == null ? null : Group.fromMap(data, id: doc.id);
-  }
+  Future<Group?> getGroup(String groupId) =>
+      _guard('Could not load the group.', () async {
+        final doc = await _groups.doc(groupId).get();
+        final data = doc.data();
+        return data == null ? null : Group.fromMap(data, id: doc.id);
+      });
 
   @override
   Future<String?> resolveGroupIdByInviteCode(String normalizedCode) async {
     if (normalizedCode.isEmpty) return null;
-    final doc = await _inviteCodes.doc(normalizedCode).get();
-    return parseOptionalString(doc.data()?['groupId']);
+    return _guard('Could not check the invite code.', () async {
+      final doc = await _inviteCodes.doc(normalizedCode).get();
+      return parseOptionalString(doc.data()?['groupId']);
+    });
   }
 
   @override
-  Future<String> createGroup({
-    required String name,
-    required String ownerId,
-  }) async {
-    final code = await _newUniqueInviteCode();
-    final ref = _groups.doc();
-    final group = Group(
-      id: ref.id,
-      name: name,
-      inviteCode: code,
-      ownerId: ownerId,
-      memberIds: [ownerId],
-      createdAt: DateTime.now(),
-    );
+  Future<String> createGroup({required String name, required String ownerId}) =>
+      _guard('Could not create the group.', () async {
+        final code = await _newUniqueInviteCode();
+        final ref = _groups.doc();
+        final group = Group(
+          id: ref.id,
+          name: name,
+          inviteCode: code,
+          ownerId: ownerId,
+          memberIds: [ownerId],
+          createdAt: DateTime.now(),
+        );
 
-    final batch = _db.batch()
-      ..set(ref, group.toMap())
-      ..set(_inviteCodes.doc(code), {'groupId': ref.id, 'ownerId': ownerId});
-    await batch.commit();
-    return ref.id;
-  }
+        final batch = _db.batch()
+          ..set(ref, group.toMap())
+          ..set(_inviteCodes.doc(code), {
+            'groupId': ref.id,
+            'ownerId': ownerId,
+          });
+        await batch.commit();
+        return ref.id;
+      });
 
   @override
-  Future<Group?> joinGroupWithCode(String normalizedCode, String userId) async {
-    final groupId = await resolveGroupIdByInviteCode(normalizedCode);
-    if (groupId == null) return null;
+  Future<Group?> joinGroupWithCode(String normalizedCode, String userId) =>
+      _guard('Could not join the group.', () async {
+        final groupId = await resolveGroupIdByInviteCode(normalizedCode);
+        if (groupId == null) return null;
 
-    final ref = _groups.doc(groupId);
+        final ref = _groups.doc(groupId);
+        try {
+          await ref.update({
+            'memberIds': FieldValue.arrayUnion([userId]),
+            'hiddenByUserIds': FieldValue.arrayRemove([userId]),
+          });
+        } on FirebaseException catch (e) {
+          // The code still exists but its group was deleted.
+          if (e.code == 'not-found') return null;
+          rethrow;
+        }
+
+        final group = await getGroup(groupId);
+        if (group == null) return null;
+        await _syncTripMembers(group.tripIds, userId, add: true);
+        return group;
+      });
+
+  @override
+  Future<void> addMember(String groupId, String userId) => _guard(
+    'Could not add the member.',
+    () => _changeMember(groupId, userId, add: true),
+  );
+
+  @override
+  Future<void> removeMember(String groupId, String userId) => _guard(
+    'Could not remove the member.',
+    () => _changeMember(groupId, userId, add: false),
+  );
+
+  @override
+  Future<void> leaveGroup(String groupId, String userId) => _guard(
+    'Could not leave the group.',
+    () => _groups.doc(groupId).update({
+      'hiddenByUserIds': FieldValue.arrayUnion([userId]),
+    }),
+  );
+
+  @override
+  Future<void> deleteGroup(String groupId) =>
+      _guard('Could not delete the group.', () async {
+        final group = await getGroup(groupId);
+        if (group == null) return;
+
+        final batch = _db.batch()..delete(_groups.doc(groupId));
+        if (group.inviteCode.isNotEmpty) {
+          batch.delete(_inviteCodes.doc(group.inviteCode));
+        }
+        await batch.commit();
+      });
+
+  /// Runs a Firestore call and turns its errors into a
+  /// [DataServiceException] with a message the screen can show.
+  static Future<T> _guard<T>(
+    String fallback,
+    Future<T> Function() action,
+  ) async {
     try {
-      await ref.update({
-        'memberIds': FieldValue.arrayUnion([userId]),
-        'hiddenByUserIds': FieldValue.arrayRemove([userId]),
-      });
-    } on FirebaseException catch (e) {
-      // The code still exists but its group was deleted.
-      if (e.code == 'not-found') return null;
-      rethrow;
+      return await action();
+    } catch (error) {
+      throw mapFirestoreException(error, fallback: fallback);
     }
-
-    final group = await getGroup(groupId);
-    if (group == null) return null;
-    await _syncTripMembers(group.tripIds, userId, add: true);
-    return group;
-  }
-
-  @override
-  Future<void> addMember(String groupId, String userId) =>
-      _changeMember(groupId, userId, add: true);
-
-  @override
-  Future<void> removeMember(String groupId, String userId) =>
-      _changeMember(groupId, userId, add: false);
-
-  @override
-  Future<void> leaveGroup(String groupId, String userId) =>
-      _groups.doc(groupId).update({
-        'hiddenByUserIds': FieldValue.arrayUnion([userId]),
-      });
-
-  @override
-  Future<void> deleteGroup(String groupId) async {
-    final group = await getGroup(groupId);
-    if (group == null) return;
-
-    final batch = _db.batch()..delete(_groups.doc(groupId));
-    if (group.inviteCode.isNotEmpty) {
-      batch.delete(_inviteCodes.doc(group.inviteCode));
-    }
-    await batch.commit();
   }
 
   /// Updates the group and all of its trips in one batch.
@@ -181,7 +213,10 @@ class FirestoreGroupService implements GroupService {
   }) async {
     final group = await getGroup(groupId);
     if (group == null) {
-      throw StateError('Group $groupId does not exist.');
+      throw const DataServiceException(
+        'This group no longer exists.',
+        code: 'not-found',
+      );
     }
 
     final change = _arrayChange(userId, add: add);
@@ -218,7 +253,7 @@ class FirestoreGroupService implements GroupService {
       final existing = await _inviteCodes.doc(code).get();
       if (!existing.exists) return code;
     }
-    throw StateError('Could not create a unique invite code.');
+    throw const DataServiceException('Could not create a unique invite code.');
   }
 
   static String _randomChars(int length) => String.fromCharCodes([

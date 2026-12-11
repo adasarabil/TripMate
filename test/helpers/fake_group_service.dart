@@ -4,6 +4,7 @@ import 'package:tripmate/data/demo_seed_data.dart';
 import 'package:tripmate/models/group.dart';
 import 'package:tripmate/models/model_parsers.dart';
 import 'package:tripmate/services/group_service.dart';
+import 'package:tripmate/services/service_exception.dart';
 
 /// In-memory [GroupService] for store and widget tests.
 ///
@@ -178,7 +179,12 @@ class FakeGroupService implements GroupService {
 
   Group _require(String groupId) {
     final group = _groups[groupId];
-    if (group == null) throw StateError('No group with ID $groupId');
+    if (group == null) {
+      throw const DataServiceException(
+        'This group no longer exists.',
+        code: 'not-found',
+      );
+    }
     return group;
   }
 
