@@ -24,6 +24,24 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   String get _tripId => widget.args.tripId;
   String get _stopId => widget.args.stopId;
 
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(covariant ItineraryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.args.tripId != _tripId) _bind();
+  }
+
+  void _bind() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<PlacesStore>().bindTripActivities(_tripId);
+    });
+  }
+
   bool _stopExists() =>
       findStop(context.read<TripStore>().byId(_tripId), _stopId) != null;
 
@@ -49,9 +67,13 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   }
 
   Future<void> _removeActivity(Activity activity) async {
-    if (await confirmRemoval(context, activity.title) && mounted) {
-      context.read<PlacesStore>().removeActivity(activity.id);
-    }
+    if (!await confirmRemoval(context, activity.title) || !mounted) return;
+    final store = context.read<PlacesStore>();
+    await runWithFeedback(
+      context,
+      () => store.removeActivity(activity.id),
+      success: 'Activity removed.',
+    );
   }
 
   @override
@@ -66,11 +88,9 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
 
     final days = stopDays(stop);
     final selected = days.contains(_day) ? _day! : days.first;
-    final activities = context.watch<PlacesStore>().activitiesFor(
-      _tripId,
-      _stopId,
-      selected,
-    );
+    final store = context.watch<PlacesStore>();
+    final error = store.activitiesError(_tripId);
+    final activities = store.activitiesFor(_tripId, _stopId, selected);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -121,7 +141,14 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            if (activities.isEmpty)
+            if (error != null)
+              DiscoverErrorState(
+                message: error,
+                onRetry: () => store.retryActivities(_tripId),
+              )
+            else if (store.isActivitiesLoading(_tripId))
+              const DiscoverLoadingState()
+            else if (activities.isEmpty)
               const DiscoverEmptyState(
                 message: 'No activities for this day yet. Add one with +.',
               )

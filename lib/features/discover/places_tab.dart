@@ -23,6 +23,24 @@ class _PlacesTabState extends State<PlacesTab> {
   String? _stopId;
   PlaceType? _type;
 
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(covariant PlacesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tripId != widget.tripId) _bind();
+  }
+
+  void _bind() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<PlacesStore>().ensureTripLogs(widget.tripId);
+    });
+  }
+
   Future<void> _addLog(String? stopId) async {
     final result = await Navigator.pushNamed<Object?>(
       context,
@@ -37,9 +55,23 @@ class _PlacesTabState extends State<PlacesTab> {
   }
 
   Future<void> _removeLog(PlaceLog log) async {
-    if (await confirmRemoval(context, log.name) && mounted) {
-      context.read<PlacesStore>().removeLog(log.id);
-    }
+    if (!await confirmRemoval(context, log.name) || !mounted) return;
+    final store = context.read<PlacesStore>();
+    await runWithFeedback(
+      context,
+      () => store.removeLog(log.id),
+      success: 'Place log removed.',
+    );
+  }
+
+  Future<void> _editLog(PlaceLog log) async {
+    final result = await Navigator.pushNamed<Object?>(
+      context,
+      AppRoute.addPlaceLog,
+      arguments: PlaceFormArgs.edit(log),
+    );
+    if (!mounted || result is! String) return;
+    setState(() => _stopId = result);
   }
 
   @override
@@ -64,11 +96,9 @@ class _PlacesTabState extends State<PlacesTab> {
     }
 
     final stop = findStop(trip, _stopId) ?? trip.stops.first;
-    final logs = context.watch<PlacesStore>().logsFor(
-      trip.id,
-      stop.id,
-      type: _type,
-    );
+    final store = context.watch<PlacesStore>();
+    final error = store.logsError(trip.id);
+    final logs = store.logsFor(trip.id, stop.id, type: _type);
 
     return Scaffold(
       body: ListView(
@@ -109,7 +139,14 @@ class _PlacesTabState extends State<PlacesTab> {
             label: const Text('Nearby my hotel'),
           ),
           const SizedBox(height: AppSpacing.lg),
-          if (logs.isEmpty)
+          if (error != null)
+            DiscoverErrorState(
+              message: error,
+              onRetry: () => store.retryLogs(trip.id),
+            )
+          else if (store.isLogsLoading(trip.id))
+            const DiscoverLoadingState()
+          else if (logs.isEmpty)
             DiscoverEmptyState(
               message: _type == null
                   ? 'No places logged in ${stop.name} yet. Add one with +.'
@@ -121,6 +158,7 @@ class _PlacesTabState extends State<PlacesTab> {
               _PlaceLogCard(
                 key: ValueKey(log.id),
                 log: log,
+                onEdit: () => _editLog(log),
                 onRemove: () => _removeLog(log),
               ),
         ],
@@ -139,9 +177,15 @@ class _PlacesTabState extends State<PlacesTab> {
 }
 
 class _PlaceLogCard extends StatelessWidget {
-  const _PlaceLogCard({super.key, required this.log, required this.onRemove});
+  const _PlaceLogCard({
+    super.key,
+    required this.log,
+    required this.onEdit,
+    required this.onRemove,
+  });
 
   final PlaceLog log;
+  final VoidCallback onEdit;
   final VoidCallback onRemove;
 
   @override
@@ -189,6 +233,11 @@ class _PlaceLogCard extends StatelessWidget {
                       ),
                   ],
                 ),
+              ),
+              IconButton(
+                tooltip: 'Edit ${log.name}',
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined, size: 16),
               ),
               IconButton(
                 tooltip: 'Remove ${log.name}',

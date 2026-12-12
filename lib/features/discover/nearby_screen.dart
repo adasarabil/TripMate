@@ -24,6 +24,32 @@ class _NearbyScreenState extends State<NearbyScreen> {
   PlaceType? _type;
 
   @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant NearbyScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.args.tripId != widget.args.tripId ||
+        oldWidget.args.stopId != widget.args.stopId) {
+      _load();
+    }
+  }
+
+  void _load() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final args = widget.args;
+      final trip = context.read<TripStore>().byId(args.tripId);
+      final stop = findStop(trip, args.stopId);
+      final store = context.read<PlacesStore>()..ensureTripLogs(args.tripId);
+      if (stop != null) store.loadNearby(stop.name);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final args = widget.args;
     final trip = context.select((TripStore store) => store.byId(args.tripId));
@@ -34,7 +60,8 @@ class _NearbyScreenState extends State<NearbyScreen> {
       );
     }
     final store = context.watch<PlacesStore>();
-    final places = store.nearbyFor(args.tripId, stop.id, type: _type);
+    final error = store.nearbyError(stop.name);
+    final places = store.nearbyForCity(stop.name, type: _type);
     final theme = Theme.of(context);
     final meta = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -83,12 +110,18 @@ class _NearbyScreenState extends State<NearbyScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'Sorted by distance from your hotel. Demo distances; live '
-                'location arrives with Google Places.',
+                'Curated recommendations sorted by distance from your hotel.',
                 style: meta,
               ),
               const SizedBox(height: AppSpacing.md),
-              if (places.isEmpty)
+              if (error != null)
+                DiscoverErrorState(
+                  message: error,
+                  onRetry: () => store.retryNearby(stop.name),
+                )
+              else if (store.isNearbyLoading(stop.name))
+                const DiscoverLoadingState()
+              else if (places.isEmpty)
                 DiscoverEmptyState(
                   message: _type == null
                       ? 'No recommendations for ${stop.name} yet.'

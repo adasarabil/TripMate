@@ -25,7 +25,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
   DateTime? _day;
   TimeOfDay? _time;
   var _submitted = false;
-  var _saved = false;
+  var _saving = false;
 
   @override
   void initState() {
@@ -56,23 +56,33 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
     });
   }
 
-  void _submit(List<DateTime> days) {
-    if (_saved) return;
+  Future<void> _submit(List<DateTime> days) async {
+    if (_saving) return;
     setState(() => _submitted = true);
     if (!_formKey.currentState!.validate()) return;
     final day = _day!;
     final time = _time!;
     if (!days.contains(day)) return;
 
-    _saved = true;
-    context.read<PlacesStore>().addActivity(
-      tripId: widget.args.tripId,
-      stopId: widget.args.stopId,
-      start: DateTime(day.year, day.month, day.day, time.hour, time.minute),
-      title: _title.text,
-      location: _location.text,
-      note: _note.text,
+    setState(() => _saving = true);
+    final store = context.read<PlacesStore>();
+    final saved = await runWithFeedback(
+      context,
+      () => store.addActivity(
+        tripId: widget.args.tripId,
+        stopId: widget.args.stopId,
+        start: DateTime(day.year, day.month, day.day, time.hour, time.minute),
+        title: _title.text,
+        location: _location.text,
+        note: _note.text,
+      ),
+      success: 'Activity added.',
     );
+    if (!mounted) return;
+    if (!saved) {
+      setState(() => _saving = false);
+      return;
+    }
     FocusScope.of(context).unfocus();
     Navigator.pop(context, day);
   }
@@ -172,7 +182,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                     labelText: 'Location (optional)',
                     helperText: stop.hotelAddress.isEmpty
                         ? null
-                        : 'Tap the pin to use the hotel address (demo).',
+                        : 'Tap the pin to use the hotel address.',
                     suffixIcon: stop.hotelAddress.isEmpty
                         ? null
                         : IconButton(

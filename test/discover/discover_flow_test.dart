@@ -7,8 +7,11 @@ import 'package:tripmate/data/expense_store.dart';
 import 'package:tripmate/data/group_store.dart';
 import 'package:tripmate/data/places_store.dart';
 import 'package:tripmate/data/trip_store.dart';
+import 'package:tripmate/services/service_exception.dart';
 import 'package:tripmate/ui/app_theme.dart';
 import 'package:tripmate/ui/app_widgets.dart';
+
+import '../helpers/fake_places_service.dart';
 
 const _trip = 'interrail-summer';
 
@@ -29,7 +32,7 @@ Future<PlacesStore> _open(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  final places = PlacesStore();
+  final places = PlacesStore(service: FakePlacesService.seeded());
   final navigator = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
     MultiProvider(
@@ -96,9 +99,10 @@ void main() {
 
   testWidgets('Places tab filters, logs and removes a place', (tester) async {
     final places = await _open(tester, AppRoute.tripDetail, _trip);
-    final count = places.logCountForTrips({_trip});
 
     await _tap(tester, find.text('Places'));
+    final count = places.logCountForTrips({_trip});
+    expect(count, greaterThan(0));
     expect(find.text('Colosseum'), findsOneWidget);
     expect(find.text('Da Enzo al 29'), findsOneWidget);
     expect(
@@ -129,7 +133,33 @@ void main() {
     await _tap(tester, find.byTooltip('Remove Pantheon'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('Pantheon'), findsNothing);
+    expect(find.text('Place log removed.'), findsOneWidget);
     expect(places.logCountForTrips({_trip}), count);
+  });
+
+  testWidgets('Editing a place log saves the new rating and note', (
+    tester,
+  ) async {
+    final places = await _open(tester, AppRoute.tripDetail, _trip);
+    await _tap(tester, find.text('Places'));
+
+    await _tap(tester, find.byTooltip('Edit Da Enzo al 29'));
+    expect(find.text('Edit Place Log'), findsOneWidget);
+    final name = tester.widget<TextFormField>(
+      find.byKey(const Key('log-name')),
+    );
+    expect(name.controller!.text, 'Da Enzo al 29');
+
+    await _tap(tester, find.byTooltip('3 stars'));
+    await tester.enterText(find.byKey(const Key('log-note')), 'Busy at 8.');
+    await _tap(tester, _filled('Save Changes'));
+
+    expect(find.text('Edit Place Log'), findsNothing);
+    expect(find.text('Busy at 8.'), findsOneWidget);
+    expect(find.text('Place log updated.'), findsOneWidget);
+    final log = places.logForPlace(_trip, 'rome-da-enzo');
+    expect(log?.rating, 3);
+    expect(log?.authorId, 'naz');
   });
 
   testWidgets('Nearby lists places nearest first', (tester) async {
@@ -181,6 +211,51 @@ void main() {
     final log = places.logForPlace(_trip, 'rome-trevi');
     expect(log?.type, PlaceType.activity);
     expect(log?.stopId, 'rome');
+  });
+
+  testWidgets('Places tab shows an error and loads again on retry', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final service = FakePlacesService.seeded()
+      ..readError = const DataServiceException('Service is down.');
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => DemoSession()),
+          ChangeNotifierProvider(create: (_) => TripStore()),
+          ChangeNotifierProvider(create: (_) => GroupStore()),
+          ChangeNotifierProvider(
+            create: (_) => PlacesStore(service: service),
+          ),
+          ChangeNotifierProvider(create: (_) => ExpenseStore()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          navigatorKey: navigator,
+          initialRoute: AppRoute.home,
+          onGenerateRoute: AppRoute.generate,
+        ),
+      ),
+    );
+    navigator.currentState!.pushNamed<void>(
+      AppRoute.tripDetail,
+      arguments: _trip,
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Places'));
+
+    expect(find.text('Service is down.'), findsOneWidget);
+    expect(find.text('Colosseum'), findsNothing);
+
+    service.readError = null;
+    await _tap(tester, find.text('Try again'));
+    expect(find.text('Service is down.'), findsNothing);
+    expect(find.text('Colosseum'), findsOneWidget);
   });
 
   testWidgets('A missing stop shows a safe fallback', (tester) async {
