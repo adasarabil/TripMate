@@ -55,10 +55,17 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
 
   Future<void> _leave(Group group) => _guard(() async {
     if (!await confirmLeaveGroup(context, group) || !mounted) return;
-    context.read<GroupStore>().leaveGroup(group.id);
-    ScaffoldMessenger.of(context)
+    final messenger = ScaffoldMessenger.of(context);
+    String message;
+    try {
+      await context.read<GroupStore>().leaveGroup(group.id);
+      message = 'You left ${group.name}.';
+    } catch (error) {
+      message = groupErrorMessage(error, 'Could not leave the group.');
+    }
+    messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('You left ${group.name}.')));
+      ..showSnackBar(SnackBar(content: Text(message)));
   });
 
   @override
@@ -198,7 +205,7 @@ class CreateGroupSheet extends StatefulWidget {
 class _CreateGroupSheetState extends State<CreateGroupSheet> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
-  var _saved = false;
+  var _saving = false;
 
   @override
   void dispose() {
@@ -206,11 +213,25 @@ class _CreateGroupSheetState extends State<CreateGroupSheet> {
     super.dispose();
   }
 
-  void _save() {
-    if (_saved || !(_formKey.currentState?.validate() ?? false)) return;
-    _saved = true;
-    final id = context.read<GroupStore>().createGroup(_name.text);
-    Navigator.pop(context, id);
+  Future<void> _save() async {
+    if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _saving = true);
+    try {
+      final id = await context.read<GroupStore>().createGroup(_name.text);
+      if (mounted) Navigator.pop(context, id);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              groupErrorMessage(error, 'Could not create the group.'),
+            ),
+          ),
+        );
+    }
   }
 
   @override
@@ -249,7 +270,10 @@ class _CreateGroupSheetState extends State<CreateGroupSheet> {
               onFieldSubmitted: (_) => _save(),
             ),
             const SizedBox(height: AppSpacing.lg),
-            FilledButton(onPressed: _save, child: const Text('Create Group')),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: const Text('Create Group'),
+            ),
           ],
         ),
       ),

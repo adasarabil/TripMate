@@ -1,46 +1,56 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
-import '../models/group.dart' show InviteResult, JoinResult;
-import 'demo_fixtures.dart';
-import 'demo_models.dart';
+import '../models/app_user.dart';
+import '../models/group.dart' show Group, InviteResult, JoinResult;
+import '../services/group_service.dart';
+import '../services/in_memory_group_service.dart';
+import '../services/service_exception.dart';
+import '../services/user_service.dart' show normalizeUsernameLookup;
+import 'demo_seed_data.dart';
+import 'user_store.dart';
 
 export '../models/group.dart' show InviteResult, JoinResult;
 
-/// Travel groups of the demo user.
+/// Travel groups of the signed-in user, kept in sync with [GroupService].
 ///
-/// Leaving a group only hides it from [visibleGroups]; the record stays in the
-/// store so that [byId] keeps resolving old `Trip.groupId` values and expense
+/// Leaving a group only hides it from [visibleGroups]; the record stays so
+/// that [byId] keeps resolving old `Trip.groupId` values and expense
 /// payer/share IDs. Joining again with the invite code makes it visible.
+///
+/// Without a [service] the store uses an in-memory copy of the sample
+/// groups and binds itself to [demoUserId], so the app and its tests keep
+/// working until the real service and signed-in user are passed in.
 class GroupStore extends ChangeNotifier {
-  GroupStore({this.currentUserId = 'ada'});
+  GroupStore({GroupService? service, this._userStore})
+    : _service = service ?? InMemoryGroupService.seeded() {
+    if (service == null) bindUser(demoUserId);
+  }
 
-  /// Demo user whose groups are listed. Matches `DemoSession.currentUserId`.
-  final String currentUserId;
+  /// User the in-memory sample data is shown for.
+  static const demoUserId = 'ada';
 
-  /// Demo group that is not in My Groups yet, reserved for the Join Group
-  /// success path. Its code TRP-7M2Q is listed in the Step 2.2 PR notes.
-  static const joinableDemoGroup = Group(
-    id: 'cappadocia-crew',
-    name: 'Cappadocia Crew',
-    inviteCode: 'TRP-7M2Q',
-    ownerId: 'naz',
-    memberIds: ['naz', 'ata'],
-  );
+  final GroupService _service;
+  final UserStore? _userStore;
 
-  final List<Group> _groups = [...DemoFixtures.groups, joinableDemoGroup];
-  final Set<String> _hiddenIds = {};
-  var _idCounter = 0;
+  StreamSubscription<List<Group>>? _subscription;
+  String? _userId;
+  List<Group> _groups = const [];
+  bool _isLoading = false;
+  String? _errorMessage;
 
-  /// Groups the current user belongs to and has not left, in creation order.
+  /// ID of the user whose groups are listed, or null before [bindUser].
+  String? get currentUserId => _userId;
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+
+  /// Groups the current user belongs to and has not left.
   List<Group> get visibleGroups => List.unmodifiable(
-    _groups.where(
-      (group) =>
-          group.memberIds.contains(currentUserId) &&
-          !_hiddenIds.contains(group.id),
-    ),
+    _groups.where((group) => !group.hiddenByUserIds.contains(_userId)),
   );
 
-  /// Any known group, including ones the user left.
+  /// Any group of the current user, including ones they left.
   Group? byId(String id) {
     for (final group in _groups) {
       if (group.id == id) return group;
@@ -54,135 +64,175 @@ class GroupStore extends ChangeNotifier {
   static String normalizeCode(String raw) => raw.trim().toUpperCase();
 
   /// Lower-cases, trims and drops a leading `@` from a typed username.
-  static String normalizeUsername(String raw) {
-    final trimmed = raw.trim().toLowerCase();
-    return trimmed.startsWith('@') ? trimmed.substring(1).trim() : trimmed;
+  static String normalizeUsername(String raw) => normalizeUsernameLookup(raw);
+
+  /// Starts listening to the groups of [uid]. Calling it again with the
+  /// same ID does nothing; null stops listening and clears the list.
+  void bindUser(String? uid) {
+    if (uid == _userId) return;
+    _subscription?.cancel();
+    _subscription = null;
+    _userId = uid;
+    _groups = const [];
+    _errorMessage = null;
+    _isLoading = uid != null;
+    notifyListeners();
+    if (uid != null) _listen(uid);
+  }
+
+  /// Listens again after a load error.
+  void retry() {
+    final uid = _userId;
+    if (uid == null) return;
+    _subscription?.cancel();
+    _errorMessage = null;
+    _isLoading = true;
+    notifyListeners();
+    _listen(uid);
+  }
+
+  /// Stops listening and forgets all groups, for example after logging out.
+  void clear() => bindUser(null);
+
+  void _listen(String uid) {
+    _subscription = _service
+        .watchGroupsForUser(uid)
+        .listen(
+          (groups) {
+            _groups = List.unmodifiable(groups);
+            _isLoading = false;
+            _errorMessage = null;
+            notifyListeners();
+            _userStore?.ensureLoaded({
+              for (final group in groups) ...group.memberIds,
+            });
+          },
+          onError: (Object error) {
+            _isLoading = false;
+            _errorMessage = _messageFor(error, 'Could not load your groups.');
+            notifyListeners();
+          },
+        );
   }
 
   /// Creates a group owned by the current user and returns its ID.
-  String createGroup(String name) {
+  Future<String> createGroup(String name) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       throw ArgumentError.value(name, 'name', 'must not be empty');
     }
-    final id = _newId(trimmed);
-    _groups.add(
-      Group(
-        id: id,
-        name: trimmed,
-        inviteCode: _newInviteCode(),
-        ownerId: currentUserId,
-        memberIds: [currentUserId],
-      ),
+    final id = await _service.createGroup(
+      name: trimmed,
+      ownerId: _requireUser(),
     );
-    notifyListeners();
+    await _refresh(id);
     return id;
   }
 
-  /// Hides the group from My Groups without deleting its record.
-  void leaveGroup(String id) {
-    if (byId(id) == null || !_hiddenIds.add(id)) return;
-    notifyListeners();
-  }
-
-  /// Finds a group by invite code, including ones the user left.
-  Group? byInviteCode(String raw) {
-    final code = normalizeCode(raw);
-    for (final group in _groups) {
-      if (group.inviteCode == code) return group;
-    }
-    return null;
+  /// Hides the group from My Groups without removing the membership.
+  Future<void> leaveGroup(String id) async {
+    if (!isVisible(id)) return;
+    await _service.leaveGroup(id, _requireUser());
+    await _refresh(id);
   }
 
   /// Joins the group with [rawCode]. Returns the result and the group ID.
-  (JoinResult, String?) joinWithCode(String rawCode) {
-    final group = byInviteCode(rawCode);
-    if (group == null) return (JoinResult.notFound, null);
-    if (isVisible(group.id)) return (JoinResult.alreadyMember, group.id);
+  Future<(JoinResult, String?)> joinWithCode(String rawCode) async {
+    final uid = _requireUser();
+    final code = normalizeCode(rawCode);
+    final groupId = await _service.resolveGroupIdByInviteCode(code);
+    if (groupId == null) return (JoinResult.notFound, null);
+    if (isVisible(groupId)) return (JoinResult.alreadyMember, groupId);
 
-    _hiddenIds.remove(group.id);
-    if (!group.memberIds.contains(currentUserId)) {
-      _replace(group, memberIds: [...group.memberIds, currentUserId]);
-    }
-    notifyListeners();
+    final group = await _service.joinGroupWithCode(code, uid);
+    if (group == null) return (JoinResult.notFound, null);
+    _put(group);
     return (JoinResult.joined, group.id);
   }
 
-  /// Adds the demo user with [rawUsername] to the group.
-  InviteResult inviteByUsername(String groupId, String rawUsername) {
+  /// Adds the user with [rawUsername] to the group and its trips.
+  Future<InviteResult> inviteByUsername(
+    String groupId,
+    String rawUsername,
+  ) async {
     final group = byId(groupId);
     if (group == null) return InviteResult.unknownGroup;
     final username = normalizeUsername(rawUsername);
     if (username.isEmpty) return InviteResult.empty;
 
-    DemoUser? user;
-    for (final candidate in demoUsers.values) {
-      if (candidate.username.toLowerCase() == username) user = candidate;
-    }
+    final user = await _findUser(username);
     if (user == null) return InviteResult.unknownUser;
     if (group.memberIds.contains(user.id)) return InviteResult.alreadyMember;
 
-    _replace(group, memberIds: [...group.memberIds, user.id]);
-    notifyListeners();
+    await _service.addMember(groupId, user.id);
+    await _refresh(groupId);
     return InviteResult.added;
   }
 
   /// Removes a member. The owner cannot be removed. Returns whether it did.
-  bool removeMember(String groupId, String userId) {
+  Future<bool> removeMember(String groupId, String userId) async {
     final group = byId(groupId);
     if (group == null ||
         userId == group.ownerId ||
         !group.memberIds.contains(userId)) {
       return false;
     }
-    _replace(
-      group,
-      memberIds: [
-        for (final id in group.memberIds)
-          if (id != userId) id,
-      ],
-    );
-    notifyListeners();
+    await _service.removeMember(groupId, userId);
+    await _refresh(groupId);
     return true;
   }
 
-  void _replace(Group group, {required List<String> memberIds}) {
-    final index = _groups.indexWhere((g) => g.id == group.id);
-    _groups[index] = Group(
-      id: group.id,
-      name: group.name,
-      inviteCode: group.inviteCode,
-      ownerId: group.ownerId,
-      memberIds: List.unmodifiable(memberIds),
-    );
+  Future<AppUser?> _findUser(String username) async {
+    final users = _userStore;
+    if (users != null) return users.findByUsername(username);
+    for (final raw in DemoSeedData.demoUsers) {
+      final user = AppUser.fromJson(raw);
+      if (user.usernameLower == username) return user;
+    }
+    return null;
   }
 
-  String _newId(String name) {
-    final slug = name
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-        .replaceAll(RegExp(r'^-+|-+$'), '');
-    final base = slug.isEmpty ? 'group' : slug;
-    var id = base;
-    while (byId(id) != null) {
-      id = '$base-${++_idCounter}';
-    }
-    return id;
+  /// Puts the latest copy of a written group in the list right away, so the
+  /// screen does not wait for the next snapshot.
+  Future<void> _refresh(String groupId) async {
+    final group = await _service.getGroup(groupId);
+    if (group != null) _put(group);
   }
 
-  String _newInviteCode() {
-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    var seed = _groups.length * 7919 + _idCounter;
-    while (true) {
-      final buffer = StringBuffer('TRP-');
-      var value = seed;
-      for (var i = 0; i < 4; i++) {
-        buffer.write(alphabet[value % alphabet.length]);
-        value = value ~/ alphabet.length + 13 * (i + 1);
-      }
-      final code = buffer.toString();
-      if (byInviteCode(code) == null) return code;
-      seed++;
+  void _put(Group group) {
+    if (_userId == null || !group.memberIds.contains(_userId)) {
+      _groups = List.unmodifiable(_groups.where((g) => g.id != group.id));
+    } else {
+      final index = _groups.indexWhere((g) => g.id == group.id);
+      _groups = List.unmodifiable(
+        index == -1
+            ? [..._groups, group]
+            : [
+                for (final g in _groups)
+                  if (g.id == group.id) group else g,
+              ],
+      );
     }
+    notifyListeners();
+  }
+
+  String _requireUser() {
+    final uid = _userId;
+    if (uid == null) {
+      throw const DataServiceException(
+        'Please sign in to continue.',
+        code: 'unauthenticated',
+      );
+    }
+    return uid;
+  }
+
+  static String _messageFor(Object error, String fallback) =>
+      mapFirestoreException(error, fallback: fallback).message;
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
   }
 }

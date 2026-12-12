@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../data/group_store.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/app_widgets.dart';
+import 'groups_common.dart';
 
 /// 20 · Join Group. Pops with the joined group ID on success.
 class JoinGroupScreen extends StatefulWidget {
@@ -18,6 +19,7 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
   final _code = TextEditingController();
   String? _serverError;
   var _joined = false;
+  var _joining = false;
 
   @override
   void dispose() {
@@ -25,13 +27,26 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
     super.dispose();
   }
 
-  void _join() {
-    if (_joined) return;
+  Future<void> _join() async {
+    if (_joined || _joining) return;
     setState(() => _serverError = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final store = context.read<GroupStore>();
-    final (result, groupId) = store.joinWithCode(_code.text);
+    setState(() => _joining = true);
+    final JoinResult result;
+    final String? groupId;
+    try {
+      (result, groupId) = await store.joinWithCode(_code.text);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _joining = false);
+        _showError(error);
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _joining = false);
     switch (result) {
       case JoinResult.notFound:
         setState(() => _serverError = 'No group found with this code');
@@ -46,6 +61,16 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
           ..showSnackBar(SnackBar(content: Text('You joined $name.')));
         Navigator.pop(context, groupId);
     }
+  }
+
+  void _showError(Object error) {
+    final message = groupErrorMessage(
+      error,
+      'Could not join the group. Please try again.',
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -111,7 +136,10 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
                   onFieldSubmitted: (_) => _join(),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                FilledButton(onPressed: _join, child: const Text('Join Group')),
+                FilledButton(
+                  onPressed: _joining ? null : _join,
+                  child: const Text('Join Group'),
+                ),
               ],
             ),
           ),

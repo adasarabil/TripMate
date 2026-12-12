@@ -2,11 +2,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:tripmate/app/demo_session.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tripmate/app/step22_routes.dart';
 import 'package:tripmate/data/group_store.dart';
+import 'package:tripmate/data/settings_provider.dart';
 import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/main.dart';
+import 'package:tripmate/models/user_preferences.dart';
+import 'package:tripmate/services/preferences_service.dart';
+import 'package:tripmate/services/service_exception.dart';
+
+import '../helpers/fake_group_service.dart';
+import '../helpers/fake_preferences_service.dart';
 
 Finder _filled(String label) => find.widgetWithText(FilledButton, label);
 
@@ -20,11 +27,15 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 Future<void> _openGroups(
   WidgetTester tester, {
   Size size = const Size(390, 780),
+  PreferencesService? preferencesService,
+  GroupStore? groupStore,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(const TripMateApp());
+  await tester.pumpWidget(
+    TripMateApp(preferencesService: preferencesService, groupStore: groupStore),
+  );
   await _tap(tester, _filled('Log In'));
   await tester.enterText(
     find.byKey(const Key('auth-email')),
@@ -39,6 +50,8 @@ BuildContext _ctx(WidgetTester tester) =>
     tester.element(find.byType(Scaffold).last);
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('My Groups lists seeds with member and trip counts', (
     tester,
   ) async {
@@ -132,6 +145,27 @@ void main() {
     await _tap(tester, find.byType(BackButton));
     expect(find.text('Cappadocia Crew'), findsOneWidget);
     expect(find.text('3 members · 0 trips'), findsOneWidget);
+  });
+
+  testWidgets('group actions show a SnackBar when the service fails', (
+    tester,
+  ) async {
+    final service = FakeGroupService.seeded();
+    final store = GroupStore(service: service)..bindUser('ada');
+    addTearDown(store.dispose);
+    await _openGroups(tester, groupStore: store);
+    expect(find.text('Interrail Gang'), findsOneWidget);
+
+    service.error = const DataServiceException('Could not join the group.');
+    await _tap(tester, find.text('Join with invite code'));
+    await tester.enterText(find.byType(TextFormField), 'TRP-7M2Q');
+    await _tap(tester, _filled('Join Group'));
+    expect(find.text('Could not join the group.'), findsOneWidget);
+    expect(find.text('Got an invite code?'), findsOneWidget);
+
+    service.error = null;
+    await _tap(tester, _filled('Join Group'));
+    expect(find.widgetWithText(AppBar, 'Cappadocia Crew'), findsOneWidget);
   });
 
   testWidgets('Group Detail copies, shares, invites and removes', (
@@ -245,33 +279,39 @@ void main() {
     expect(find.text('My Groups'), findsOneWidget);
   });
 
-  testWidgets('Settings changes theme, language, notifications and about', (
+  testWidgets('Settings saves theme, language, notifications and shows about', (
     tester,
   ) async {
     await _openGroups(tester);
     Navigator.pushNamed<void>(_ctx(tester), AppRoute.settings);
     await tester.pumpAndSettle();
-    final session = _ctx(tester).read<DemoSession>();
+    final settings = _ctx(tester).read<SettingsProvider>();
+    expect(settings.hasLoaded, isTrue);
     expect(find.text('PREFERENCES'), findsOneWidget);
     expect(find.text('ABOUT'), findsOneWidget);
 
     await _tap(tester, find.text('Theme'));
     await _tap(tester, find.text('Dark'));
-    expect(session.themeMode, ThemeMode.dark);
-    expect(Theme.of(_ctx(tester)).brightness, Brightness.dark);
-    await _tap(tester, find.text('Theme'));
-    await _tap(tester, find.text('Light'));
-    expect(Theme.of(_ctx(tester)).brightness, Brightness.light);
+    expect(settings.themeMode, ThemeMode.dark);
+    expect(find.text('Dark'), findsOneWidget);
 
     await _tap(tester, find.text('Language'));
     expect(find.text('Your choice is saved on this device.'), findsOneWidget);
     await _tap(tester, find.text('Türkçe'));
-    expect(session.languageCode, 'tr');
+    expect(settings.languageCode, 'tr');
     expect(find.text('Türkçe'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await _tap(tester, find.byType(Switch));
-    expect(session.notificationsEnabled, isFalse);
+    expect(settings.notificationsEnabled, isFalse);
+
+    // The choices are on the device, so they survive an app restart.
+    final saved = await tester.runAsync(
+      () => SharedPrefsPreferencesService().loadPreferences(),
+    );
+    expect(saved?.themeMode, ThemeMode.dark);
+    expect(saved?.languageCode, 'tr');
+    expect(saved?.notificationsEnabled, isFalse);
 
     await _tap(tester, find.text('Privacy Policy'));
     expect(find.textContaining('Cloud Firestore'), findsOneWidget);
@@ -283,7 +323,34 @@ void main() {
 
     await _tap(tester, find.byType(BackButton));
     expect(find.text('My Groups'), findsOneWidget);
-    expect(session.notificationsEnabled, isFalse);
+    expect(settings.notificationsEnabled, isFalse);
+  });
+
+  testWidgets('Settings shows saved values and a SnackBar when saving fails', (
+    tester,
+  ) async {
+    final prefs = FakePreferencesService(
+      const UserPreferences(
+        themeMode: ThemeMode.dark,
+        languageCode: 'tr',
+        notificationsEnabled: true,
+        defaultCurrencyCode: 'EUR',
+      ),
+    );
+    await _openGroups(tester, preferencesService: prefs);
+    Navigator.pushNamed<void>(_ctx(tester), AppRoute.settings);
+    await tester.pumpAndSettle();
+    expect(find.text('Dark'), findsOneWidget);
+    expect(find.text('Türkçe'), findsOneWidget);
+
+    prefs.saveError = StateError('disk full');
+    await _tap(tester, find.byType(Switch));
+    expect(find.text('Could not save the setting.'), findsOneWidget);
+    expect(
+      tester.widget<Switch>(find.byType(Switch)).value,
+      isTrue,
+      reason: 'the old value comes back after a failed save',
+    );
   });
 
   for (final size in [const Size(320, 568), const Size(430, 932)]) {

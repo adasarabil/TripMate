@@ -90,10 +90,19 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     }
   });
 
-  void _invite(Group group) {
+  Future<void> _invite(Group group) => _guard(() async {
     final store = context.read<GroupStore>();
-    final result = store.inviteByUsername(group.id, _username.text);
     final username = GroupStore.normalizeUsername(_username.text);
+    final InviteResult result;
+    try {
+      result = await store.inviteByUsername(group.id, _username.text);
+    } catch (error) {
+      if (mounted) {
+        _snack(groupErrorMessage(error, 'Could not add the member.'));
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _inviteError = switch (result) {
         InviteResult.added => null,
@@ -108,7 +117,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       FocusScope.of(context).unfocus();
       _snack('@$username was added to ${group.name}.');
     }
-  }
+  });
 
   Future<void> _removeMember(Group group, DemoUser user) => _guard(() async {
     final confirmed = await confirmAction(
@@ -120,7 +129,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       confirmLabel: 'Remove',
     );
     if (!confirmed || !mounted) return;
-    context.read<GroupStore>().removeMember(group.id, user.id);
+    try {
+      await context.read<GroupStore>().removeMember(group.id, user.id);
+    } catch (error) {
+      if (mounted) {
+        _snack(groupErrorMessage(error, 'Could not remove the member.'));
+      }
+    }
   });
 
   Future<void> _removeTrip(Trip trip) => _guard(() async {
@@ -135,8 +150,16 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
   Future<void> _leave(Group group) => _guard(() async {
     if (!await confirmLeaveGroup(context, group) || !mounted) return;
-    context.read<GroupStore>().leaveGroup(group.id);
-    Navigator.pop(context);
+    final navigator = Navigator.of(context);
+    try {
+      await context.read<GroupStore>().leaveGroup(group.id);
+    } catch (error) {
+      if (mounted) {
+        _snack(groupErrorMessage(error, 'Could not leave the group.'));
+      }
+      return;
+    }
+    navigator.pop();
   });
 
   @override
