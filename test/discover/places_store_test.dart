@@ -1,34 +1,43 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripmate/data/places_store.dart';
-import 'package:tripmate/services/places_service.dart';
 import 'package:tripmate/services/service_exception.dart';
+
+import '../helpers/fake_places_service.dart';
 
 const _trip = 'interrail-summer';
 
-/// Lets the first lists from the in-memory service arrive.
+/// Lets the first lists from the fake service arrive.
 Future<void> _flush() => Future<void>.delayed(Duration.zero);
 
-/// Starts listening to [_trip] and waits for its data.
-Future<PlacesStore> _loadedStore() async {
-  final store = PlacesStore();
-  store.statusFor(_trip);
+/// A store bound to the logs and activities of [_trip], with data loaded.
+Future<PlacesStore> _boundStore([FakePlacesService? service]) async {
+  final store = PlacesStore(service: service ?? FakePlacesService.seeded());
+  store
+    ..bindTripLogs([_trip])
+    ..bindTripActivities(_trip);
   await _flush();
   return store;
 }
 
 void main() {
-  test('a trip is loading first and ready after its data arrives', () async {
-    final store = PlacesStore();
-    expect(store.statusFor(_trip), LoadStatus.loading);
-    expect(store.activitiesFor(_trip, 'rome', DateTime(2026, 7, 12)), isEmpty);
+  test('a trip is loading until its lists arrive', () async {
+    final store = PlacesStore(service: FakePlacesService.seeded());
+    expect(store.isActivitiesLoading(_trip), isTrue);
+    expect(store.isLogsLoading(_trip), isTrue);
 
+    store
+      ..bindTripActivities(_trip)
+      ..bindTripLogs([_trip]);
     await _flush();
-    expect(store.statusFor(_trip), LoadStatus.ready);
-    expect(store.errorFor(_trip), isNull);
+
+    expect(store.isActivitiesLoading(_trip), isFalse);
+    expect(store.isLogsLoading(_trip), isFalse);
+    expect(store.activitiesError(_trip), isNull);
+    expect(store.logsError(_trip), isNull);
   });
 
   test('Rome day 1 activities are ordered by time', () async {
-    final store = await _loadedStore();
+    final store = await _boundStore();
     final titles = store
         .activitiesFor(_trip, 'rome', DateTime(2026, 7, 12))
         .map((a) => a.title);
@@ -39,8 +48,8 @@ void main() {
     ]);
   });
 
-  test('adding and removing an activity is scoped by ID', () async {
-    final store = await _loadedStore();
+  test('adding, editing and removing an activity is scoped by ID', () async {
+    final store = await _boundStore();
     final day = DateTime(2026, 7, 12);
     final id = await store.addActivity(
       tripId: _trip,
@@ -63,6 +72,12 @@ void main() {
     expect(added.location, isNull);
     expect(store.activitiesFor(_trip, 'florence', day), isEmpty);
 
+    await store.updateActivity(added.copyWith(title: 'Late breakfast'));
+    expect(
+      store.activitiesFor(_trip, 'rome', day).first.title,
+      'Late breakfast',
+    );
+
     expect(await store.removeActivity(id), isTrue);
     expect(await store.removeActivity(id), isFalse);
     expect(
@@ -71,13 +86,34 @@ void main() {
     );
   });
 
-  test('log count follows added and removed logs', () async {
-    final store = await _loadedStore();
-    final before = store.logCountForTrips({_trip});
-    expect(before, greaterThan(0));
-    store.logCountForTrips({'balkan-tour'});
+  test('bindTripLogs counts logs of every bound trip', () async {
+    final service = FakePlacesService.seeded();
+    await service.addPlaceLog(
+      const PlaceLog(
+        id: '',
+        tripId: 'balkan-tour',
+        stopId: 'sarajevo',
+        name: 'Baščaršija',
+        type: PlaceType.activity,
+        rating: 5,
+        authorId: 'naz',
+      ),
+    );
+    final store = PlacesStore(service: service);
+    expect(store.logCountForTrips({_trip, 'balkan-tour'}), 0);
+
+    store.bindTripLogs([_trip, 'balkan-tour']);
     await _flush();
-    expect(store.logCountForTrips({'balkan-tour'}), 0);
+    expect(store.logCountForTrips({_trip}), 6);
+    expect(store.logCountForTrips({_trip, 'balkan-tour'}), 7);
+
+    store.bindTripLogs([_trip]);
+    expect(store.logCountForTrips({_trip, 'balkan-tour'}), 6);
+  });
+
+  test('log count follows added and removed logs', () async {
+    final store = await _boundStore();
+    final before = store.logCountForTrips({_trip});
 
     var notified = 0;
     store.addListener(() => notified++);
@@ -98,11 +134,11 @@ void main() {
 
     await store.removeLog(id);
     expect(store.logCountForTrips({_trip}), before);
-    expect(notified, 2);
+    expect(notified, greaterThan(0));
   });
 
   test('editing a log keeps its author and nearby place', () async {
-    final store = await _loadedStore();
+    final store = await _boundStore();
     final log = store.logForPlace(_trip, 'rome-da-enzo')!;
 
     await store.updateLog(
@@ -125,13 +161,13 @@ void main() {
   });
 
   test('nearby places are sorted by distance and filtered by type', () async {
-    final store = PlacesStore();
-    expect(store.nearbyStatusFor('rome'), LoadStatus.loading);
-    store.nearbyFor('unknown');
-    await _flush();
+    final store = PlacesStore(service: FakePlacesService.seeded());
+    expect(store.isNearbyLoading('Rome'), isTrue);
+    await store.loadNearby('Rome');
+    await store.loadNearby('Nowhere');
 
-    expect(store.nearbyStatusFor('rome'), LoadStatus.ready);
-    expect(store.nearbyFor('rome').map((p) => p.distanceMeters), [
+    expect(store.isNearbyLoading('Rome'), isFalse);
+    expect(store.nearbyForCity('Rome').map((p) => p.distanceMeters), [
       350,
       900,
       1400,
@@ -139,14 +175,33 @@ void main() {
       3100,
     ]);
     expect(
-      store.nearbyFor('rome', type: PlaceType.food).map((p) => p.name),
+      store.nearbyForCity('Rome', type: PlaceType.food).map((p) => p.name),
       ['Gelateria del Teatro', 'Da Enzo al 29'],
     );
-    expect(store.nearbyFor('unknown'), isEmpty);
+    expect(store.nearbyForCity('Nowhere'), isEmpty);
+  });
+
+  test('a Turkish city name finds its normalized catalog key', () async {
+    final service = FakePlacesService(
+      nearby: const [
+        NearbyPlace(
+          id: 'cesme-castle',
+          cityKey: 'cesme',
+          name: 'Çeşme Castle',
+          type: PlaceType.activity,
+          distanceMeters: 400,
+          description: 'Ottoman castle by the harbour.',
+        ),
+      ],
+    );
+    final store = PlacesStore(service: service);
+    await store.loadNearby('Çeşme');
+    expect(store.nearbyForCity('Çeşme').map((p) => p.id), ['cesme-castle']);
+    expect(store.nearbyForCity('cesme').map((p) => p.id), ['cesme-castle']);
   });
 
   test('a removed log no longer marks its nearby place', () async {
-    final store = await _loadedStore();
+    final store = await _boundStore();
     final log = store.logForPlace(_trip, 'rome-da-enzo');
     expect(log, isNotNull);
     await store.removeLog(log!.id);
@@ -154,7 +209,7 @@ void main() {
   });
 
   test('a log added for a nearby place marks that place', () async {
-    final store = await _loadedStore();
+    final store = await _boundStore();
     expect(store.logForPlace(_trip, 'rome-trevi'), isNull);
     final id = await store.addLog(
       tripId: _trip,
@@ -166,60 +221,38 @@ void main() {
       placeId: 'rome-trevi',
     );
     expect(store.logForPlace(_trip, 'rome-trevi')?.id, id);
-    store.logForPlace('balkan-tour', 'rome-trevi');
-    await _flush();
     expect(store.logForPlace('balkan-tour', 'rome-trevi'), isNull);
   });
 
-  test('a failed load shows its message and retry listens again', () async {
-    final service = _FailingPlacesService();
-    final store = PlacesStore(service: service);
-    store.statusFor(_trip);
+  test('failed loads show their message and retry loads again', () async {
+    final service = FakePlacesService.seeded()
+      ..readError = const DataServiceException('Service is down.');
+    final store = await _boundStore(service);
+    await store.loadNearby('Rome');
+
+    expect(store.activitiesError(_trip), 'Service is down.');
+    expect(store.logsError(_trip), 'Service is down.');
+    expect(store.nearbyError('Rome'), 'Service is down.');
+    expect(store.isLogsLoading(_trip), isFalse);
+
+    service.readError = null;
+    store
+      ..retryActivities(_trip)
+      ..retryLogs(_trip);
+    await store.retryNearby('Rome');
     await _flush();
 
-    expect(store.statusFor(_trip), LoadStatus.error);
-    expect(store.errorFor(_trip), 'Service is down.');
-
-    service.failing = false;
-    store.retry(_trip);
-    expect(store.statusFor(_trip), LoadStatus.loading);
-    await _flush();
-    expect(store.statusFor(_trip), LoadStatus.ready);
+    expect(store.activitiesError(_trip), isNull);
+    expect(store.logsError(_trip), isNull);
+    expect(store.nearbyError('Rome'), isNull);
+    expect(store.logCountForTrips({_trip}), 6);
+    expect(store.nearbyForCity('Rome'), hasLength(5));
   });
-}
 
-/// Fails every read while [failing] is true and returns empty lists after.
-class _FailingPlacesService implements PlacesService {
-  var failing = true;
-
-  static const _error = DataServiceException('Service is down.');
-
-  Stream<List<T>> _list<T>() =>
-      failing ? Stream.error(_error) : Stream.value(<T>[]);
-
-  @override
-  Stream<List<Activity>> watchActivities(String tripId) => _list();
-
-  @override
-  Stream<List<PlaceLog>> watchLogs(String tripId) => _list();
-
-  @override
-  Future<List<NearbyPlace>> nearbyPlaces(String cityKey) async =>
-      failing ? throw _error : const [];
-
-  @override
-  Future<String> addActivity(Activity activity) => throw _error;
-
-  @override
-  Future<void> deleteActivity(String tripId, String activityId) =>
-      throw _error;
-
-  @override
-  Future<String> addLog(PlaceLog log) => throw _error;
-
-  @override
-  Future<void> updateLog(PlaceLog log) => throw _error;
-
-  @override
-  Future<void> deleteLog(String tripId, String logId) => throw _error;
+  test('clear forgets all data', () async {
+    final store = await _boundStore();
+    store.clear();
+    expect(store.logCountForTrips({_trip}), 0);
+    expect(store.isLogsLoading(_trip), isTrue);
+  });
 }

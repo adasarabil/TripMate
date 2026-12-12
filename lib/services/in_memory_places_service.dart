@@ -8,8 +8,8 @@ import 'places_service.dart';
 
 /// [PlacesService] that keeps Discover data in memory.
 ///
-/// Used when no Firestore service is passed to `PlacesStore`, so the app and
-/// the widget tests run without Firebase. Changes are sent to listeners right
+/// Used when no Firestore service is passed to `PlacesStore`, so the app
+/// runs without Firebase; tests use the `FakePlacesService` subclass. Changes are sent to listeners right
 /// away; the first list of a new listener arrives in a microtask, so a screen
 /// can start listening while it builds.
 class InMemoryPlacesService implements PlacesService {
@@ -47,19 +47,27 @@ class InMemoryPlacesService implements PlacesService {
   }
 
   @override
+  Future<void> updateActivity(Activity activity) async {
+    final index = _activities.indexWhere((a) => a.id == activity.id);
+    if (index == -1) return;
+    _activities[index] = activity;
+    _activityChanges.add(null);
+  }
+
+  @override
   Future<void> deleteActivity(String tripId, String activityId) async {
     _activities.removeWhere((a) => a.tripId == tripId && a.id == activityId);
     _activityChanges.add(null);
   }
 
   @override
-  Stream<List<PlaceLog>> watchLogs(String tripId) => _watch(
+  Stream<List<PlaceLog>> watchPlaceLogs(String tripId) => _watch(
         _logChanges,
         () => List.unmodifiable(_logs.where((log) => log.tripId == tripId)),
       );
 
   @override
-  Future<String> addLog(PlaceLog log) async {
+  Future<String> addPlaceLog(PlaceLog log) async {
     final id = _newId('log', (id) => _logs.any((l) => l.id == id));
     _logs.add(log.copyWith(id: id));
     _logChanges.add(null);
@@ -67,7 +75,7 @@ class InMemoryPlacesService implements PlacesService {
   }
 
   @override
-  Future<void> updateLog(PlaceLog log) async {
+  Future<void> updatePlaceLog(PlaceLog log) async {
     final index = _logs.indexWhere((l) => l.id == log.id);
     if (index == -1) return;
     _logs[index] = log;
@@ -75,14 +83,17 @@ class InMemoryPlacesService implements PlacesService {
   }
 
   @override
-  Future<void> deleteLog(String tripId, String logId) async {
+  Future<void> deletePlaceLog(String tripId, String logId) async {
     _logs.removeWhere((log) => log.tripId == tripId && log.id == logId);
     _logChanges.add(null);
   }
 
   @override
-  Future<List<NearbyPlace>> nearbyPlaces(String cityKey) async =>
-      List.unmodifiable(_nearby.where((place) => place.cityKey == cityKey));
+  Future<List<NearbyPlace>> fetchNearbyForCity(String cityKey) async =>
+      List.unmodifiable(
+        _nearby.where((place) => place.cityKey == cityKey).toList()
+          ..sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters)),
+      );
 
   /// Emits [current] once in a microtask and again after every change.
   Stream<List<T>> _watch<T>(

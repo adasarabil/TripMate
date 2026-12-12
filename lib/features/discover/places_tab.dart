@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
 import '../../data/demo_models.dart';
-import '../../data/places_store.dart' show LoadStatus, PlacesStore;
+import '../../data/places_store.dart' show PlacesStore;
 import '../../data/trip_store.dart';
 import '../../models/place_log.dart';
 import '../../models/place_type.dart';
@@ -22,6 +22,24 @@ class PlacesTab extends StatefulWidget {
 class _PlacesTabState extends State<PlacesTab> {
   String? _stopId;
   PlaceType? _type;
+
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(covariant PlacesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tripId != widget.tripId) _bind();
+  }
+
+  void _bind() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<PlacesStore>().ensureTripLogs(widget.tripId);
+    });
+  }
 
   Future<void> _addLog(String? stopId) async {
     final result = await Navigator.pushNamed<Object?>(
@@ -42,7 +60,7 @@ class _PlacesTabState extends State<PlacesTab> {
     await runWithFeedback(
       context,
       () => store.removeLog(log.id),
-      success: 'Removed ${log.name}',
+      success: 'Place log removed.',
     );
   }
 
@@ -79,7 +97,7 @@ class _PlacesTabState extends State<PlacesTab> {
 
     final stop = findStop(trip, _stopId) ?? trip.stops.first;
     final store = context.watch<PlacesStore>();
-    final status = store.statusFor(trip.id);
+    final error = store.logsError(trip.id);
     final logs = store.logsFor(trip.id, stop.id, type: _type);
 
     return Scaffold(
@@ -121,13 +139,13 @@ class _PlacesTabState extends State<PlacesTab> {
             label: const Text('Nearby my hotel'),
           ),
           const SizedBox(height: AppSpacing.lg),
-          if (status == LoadStatus.loading)
-            const DiscoverLoadingState()
-          else if (status == LoadStatus.error)
+          if (error != null)
             DiscoverErrorState(
-              message: store.errorFor(trip.id)!,
-              onRetry: () => store.retry(trip.id),
+              message: error,
+              onRetry: () => store.retryLogs(trip.id),
             )
+          else if (store.isLogsLoading(trip.id))
+            const DiscoverLoadingState()
           else if (logs.isEmpty)
             DiscoverEmptyState(
               message: _type == null

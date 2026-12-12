@@ -41,7 +41,7 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
     super.dispose();
   }
 
-  void _useDemoLocation(String hotelAddress) {
+  void _useHotelLocation(String hotelAddress) {
     _location.text = 'Near $hotelAddress';
   }
 
@@ -80,7 +80,7 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
               note: _note.text,
               location: _location.text,
             ),
-      success: editing == null ? 'Place log saved' : 'Place log updated',
+      success: editing == null ? 'Place log saved.' : 'Place log updated.',
     );
     if (!mounted) return;
     if (!saved) {
@@ -186,10 +186,10 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
                     suffixIcon: stop == null || stop.hotelAddress.isEmpty
                         ? null
                         : IconButton(
-                            tooltip: 'Use demo location',
+                            tooltip: 'Use hotel address',
                             icon: const Icon(Icons.my_location, size: 18),
                             onPressed: () =>
-                                _useDemoLocation(stop.hotelAddress),
+                                _useHotelLocation(stop.hotelAddress),
                           ),
                   ),
                 ),

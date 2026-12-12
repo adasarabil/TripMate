@@ -25,21 +25,24 @@ abstract interface class PlacesService {
   /// Saves a new activity and returns the id of the stored document.
   Future<String> addActivity(Activity activity);
 
+  /// Replaces the stored activity that has the same [Activity.id].
+  Future<void> updateActivity(Activity activity);
+
   Future<void> deleteActivity(String tripId, String activityId);
 
   /// Emits all place logs of one trip whenever they change.
-  Stream<List<PlaceLog>> watchLogs(String tripId);
+  Stream<List<PlaceLog>> watchPlaceLogs(String tripId);
 
   /// Saves a new place log and returns the id of the stored document.
-  Future<String> addLog(PlaceLog log);
+  Future<String> addPlaceLog(PlaceLog log);
 
   /// Replaces the stored log that has the same [PlaceLog.id].
-  Future<void> updateLog(PlaceLog log);
+  Future<void> updatePlaceLog(PlaceLog log);
 
-  Future<void> deleteLog(String tripId, String logId);
+  Future<void> deletePlaceLog(String tripId, String logId);
 
-  /// Loads the nearby places catalog for one city.
-  Future<List<NearbyPlace>> nearbyPlaces(String cityKey);
+  /// Loads the nearby places catalog for one city, nearest first.
+  Future<List<NearbyPlace>> fetchNearbyForCity(String cityKey);
 }
 
 /// [PlacesService] backed by Cloud Firestore.
@@ -85,13 +88,19 @@ class FirestorePlacesService implements PlacesService {
       });
 
   @override
+  Future<void> updateActivity(Activity activity) => _guard(
+        'Could not update the activity.',
+        () => _activities(activity.tripId).doc(activity.id).set(activity.toMap()),
+      );
+
+  @override
   Future<void> deleteActivity(String tripId, String activityId) => _guard(
         'Could not delete the activity.',
         () => _activities(tripId).doc(activityId).delete(),
       );
 
   @override
-  Stream<List<PlaceLog>> watchLogs(String tripId) => _logs(tripId)
+  Stream<List<PlaceLog>> watchPlaceLogs(String tripId) => _logs(tripId)
       .snapshots()
       .map(
         (snapshot) => [
@@ -107,7 +116,7 @@ class FirestorePlacesService implements PlacesService {
       );
 
   @override
-  Future<String> addLog(PlaceLog log) =>
+  Future<String> addPlaceLog(PlaceLog log) =>
       _guard('Could not save the place log.', () async {
         final ref = _logs(log.tripId).doc();
         await ref.set(log.copyWith(id: ref.id).toMap());
@@ -115,26 +124,26 @@ class FirestorePlacesService implements PlacesService {
       });
 
   @override
-  Future<void> updateLog(PlaceLog log) => _guard(
+  Future<void> updatePlaceLog(PlaceLog log) => _guard(
         'Could not update the place log.',
         () => _logs(log.tripId).doc(log.id).set(log.toMap()),
       );
 
   @override
-  Future<void> deleteLog(String tripId, String logId) => _guard(
+  Future<void> deletePlaceLog(String tripId, String logId) => _guard(
         'Could not delete the place log.',
         () => _logs(tripId).doc(logId).delete(),
       );
 
   @override
-  Future<List<NearbyPlace>> nearbyPlaces(String cityKey) =>
+  Future<List<NearbyPlace>> fetchNearbyForCity(String cityKey) =>
       _guard('Could not load nearby places.', () async {
         final snapshot =
             await _nearby.where('cityKey', isEqualTo: cityKey).get();
         return [
           for (final doc in snapshot.docs)
             NearbyPlace.fromMap(doc.data(), id: doc.id),
-        ];
+        ]..sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
       });
 
   /// Runs a Firestore call and turns its errors into a

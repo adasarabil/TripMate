@@ -76,7 +76,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
         location: _location.text,
         note: _note.text,
       ),
-      success: 'Activity added',
+      success: 'Activity added.',
     );
     if (!mounted) return;
     if (!saved) {
@@ -182,7 +182,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                     labelText: 'Location (optional)',
                     helperText: stop.hotelAddress.isEmpty
                         ? null
-                        : 'Tap the pin to use the hotel address (demo).',
+                        : 'Tap the pin to use the hotel address.',
                     suffixIcon: stop.hotelAddress.isEmpty
                         ? null
                         : IconButton(

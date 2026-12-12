@@ -9,63 +9,143 @@ import '../models/place_type.dart';
 import '../services/in_memory_places_service.dart';
 import '../services/places_service.dart';
 import '../services/service_exception.dart';
+import 'user_store.dart';
 
 export '../models/activity.dart';
 export '../models/nearby_place.dart';
 export '../models/place_log.dart';
 export '../models/place_type.dart';
 
-/// Where a list of data is in its loading cycle.
-enum LoadStatus { loading, ready, error }
-
 /// Discover data (activities, place logs and nearby places) kept in sync
 /// with a [PlacesService].
 ///
-/// A trip starts listening the first time a screen asks for its data, so
-/// screens can call the read methods straight from `build`. Writes go to the
-/// service, and the new lists come back through the same listeners, so every
-/// screen watching the store updates without a manual refresh.
+/// - [bindTripLogs] listens to the place logs of all of the user's trips,
+///   so [logCountForTrips] is right even before a trip is opened.
+/// - [bindTripActivities] listens to the activities of an opened trip.
+/// - [loadNearby] loads the nearby catalog of a city once.
+///
+/// The bind and load methods return early when nothing changed and must be
+/// called from `initState` or a post-frame callback, never from `build`.
+/// Writes update the local lists right away (write-through), and the live
+/// listeners then keep every screen in sync.
 ///
 /// Without a [service] the store uses an in-memory copy of the sample data,
-/// so the app and its tests keep working until the Firestore service is
-/// passed in.
+/// so the app keeps working until the Firestore service is passed in.
 class PlacesStore extends ChangeNotifier {
-  PlacesStore({PlacesService? service})
+  PlacesStore({PlacesService? service, this._userStore})
     : _service = service ?? InMemoryPlacesService.seeded();
 
   final PlacesService _service;
-  final _trips = <String, _TripData>{};
-  final _cities = <String, _CityData>{};
+  final UserStore? _userStore;
+
+  final _activities = <String, _Feed<Activity>>{};
+  final _logs = <String, _Feed<PlaceLog>>{};
+  final _nearby = <String, _NearbyLoad>{};
   var _disposed = false;
+
+  // Binding
+
+  /// Listens to the place logs of [tripIds] and stops listening to trips
+  /// that are no longer in the list.
+  void bindTripLogs(List<String> tripIds) {
+    final next = tripIds.toSet();
+    final removed = _logs.keys.where((id) => !next.contains(id)).toList();
+    for (final id in removed) {
+      _logs.remove(id)?.cancel();
+    }
+    for (final id in next) {
+      if (!_logs.containsKey(id)) _logs[id] = _listenLogs(id);
+    }
+    if (removed.isNotEmpty) _notify();
+  }
+
+  /// Also listens to the place logs of [tripId], keeping the trips that are
+  /// already bound. Used by the screens of one trip.
+  void ensureTripLogs(String tripId) {
+    if (_logs.containsKey(tripId)) return;
+    _logs[tripId] = _listenLogs(tripId);
+  }
+
+  /// Listens to the activities of [tripId]. Calling it again for the same
+  /// trip does nothing.
+  void bindTripActivities(String tripId) {
+    if (_activities.containsKey(tripId)) return;
+    _activities[tripId] = _listenActivities(tripId);
+  }
+
+  /// Loads the nearby catalog of [cityName] once.
+  Future<void> loadNearby(String cityName) async {
+    final key = NearbyPlace.normalizeCityKey(cityName);
+    final current = _nearby[key];
+    if (current != null && current.error == null) return current.future;
+    final load = _NearbyLoad();
+    _nearby[key] = load;
+    if (current != null) _notify();
+    load.future = _service
+        .fetchNearbyForCity(key)
+        .then(
+          (places) {
+            load.places = places;
+            _notify();
+          },
+          onError: (Object error) {
+            load.error = _messageFor(error, 'Could not load nearby places.');
+            _notify();
+          },
+        );
+    return load.future;
+  }
+
+  /// Stops all listeners and forgets all data, for example after logout.
+  void clear() {
+    _cancelAll();
+    _activities.clear();
+    _logs.clear();
+    _nearby.clear();
+    _notify();
+  }
 
   // Loading state
 
-  LoadStatus statusFor(String tripId) => _trip(tripId).status;
+  bool isActivitiesLoading(String tripId) =>
+      _activities[tripId]?.isLoading ?? true;
 
-  String? errorFor(String tripId) => _trip(tripId).error;
+  String? activitiesError(String tripId) => _activities[tripId]?.error;
 
-  /// Listens to the trip again after a load error.
-  void retry(String tripId) {
-    _trips.remove(tripId)?.cancel();
-    _trip(tripId);
-    notifyListeners();
+  bool isLogsLoading(String tripId) => _logs[tripId]?.isLoading ?? true;
+
+  String? logsError(String tripId) => _logs[tripId]?.error;
+
+  bool isNearbyLoading(String cityName) {
+    final load = _nearby[NearbyPlace.normalizeCityKey(cityName)];
+    return load == null || (load.places == null && load.error == null);
   }
 
-  LoadStatus nearbyStatusFor(String cityKey) => _city(cityKey).status;
+  String? nearbyError(String cityName) =>
+      _nearby[NearbyPlace.normalizeCityKey(cityName)]?.error;
 
-  String? nearbyErrorFor(String cityKey) => _city(cityKey).error;
+  void retryActivities(String tripId) {
+    _activities.remove(tripId)?.cancel();
+    bindTripActivities(tripId);
+    _notify();
+  }
 
-  /// Loads the nearby catalog of the city again after a load error.
-  void retryNearby(String cityKey) {
-    _cities.remove(cityKey);
-    _city(cityKey);
-    notifyListeners();
+  void retryLogs(String tripId) {
+    _logs.remove(tripId)?.cancel();
+    ensureTripLogs(tripId);
+    _notify();
+  }
+
+  Future<void> retryNearby(String cityName) {
+    _nearby.remove(NearbyPlace.normalizeCityKey(cityName));
+    _notify();
+    return loadNearby(cityName);
   }
 
   // Activities
 
   List<Activity> activitiesFor(String tripId, String stopId, DateTime day) {
-    return (_trip(tripId).activities ?? const <Activity>[])
+    return (_activities[tripId]?.items ?? const <Activity>[])
         .where(
           (a) =>
               a.stopId == stopId &&
@@ -88,43 +168,50 @@ class PlacesStore extends ChangeNotifier {
     required String title,
     String? location,
     String? note,
-  }) {
-    return _service.addActivity(
-      Activity(
-        id: '',
-        tripId: tripId,
-        stopId: stopId,
-        start: start,
-        title: title.trim(),
-        location: _optional(location),
-        note: _optional(note),
-      ),
+  }) async {
+    final draft = Activity(
+      id: '',
+      tripId: tripId,
+      stopId: stopId,
+      start: start,
+      title: title.trim(),
+      location: _optional(location),
+      note: _optional(note),
     );
+    final id = await _service.addActivity(draft);
+    _activities[tripId]?.put(draft.copyWith(id: id), (a) => a.id);
+    _notify();
+    return id;
+  }
+
+  /// Saves the edited [activity].
+  Future<void> updateActivity(Activity activity) async {
+    final saved = activity.copyWith(title: activity.title.trim());
+    await _service.updateActivity(saved);
+    _activities[saved.tripId]?.put(saved, (a) => a.id);
+    _notify();
   }
 
   /// Deletes the activity. Returns false if it is not in the store.
   Future<bool> removeActivity(String id) async {
-    for (final trip in _trips.values) {
-      for (final activity in trip.activities ?? const <Activity>[]) {
-        if (activity.id == id) {
-          await _service.deleteActivity(activity.tripId, id);
-          return true;
-        }
-      }
-    }
-    return false;
+    final activity = _find(_activities, (a) => a.id == id);
+    if (activity == null) return false;
+    await _service.deleteActivity(activity.tripId, id);
+    _activities[activity.tripId]?.drop((a) => a.id == id);
+    _notify();
+    return true;
   }
 
   // Place logs
 
   /// Logs of one stop, newest first.
   List<PlaceLog> logsFor(String tripId, String stopId, {PlaceType? type}) => [
-    for (final log in (_trip(tripId).logs ?? const <PlaceLog>[]).reversed)
+    for (final log in (_logs[tripId]?.items ?? const <PlaceLog>[]).reversed)
       if (log.stopId == stopId && (type == null || log.type == type)) log,
   ];
 
   PlaceLog? logForPlace(String tripId, String placeId) {
-    for (final log in (_trip(tripId).logs ?? const <PlaceLog>[]).reversed) {
+    for (final log in (_logs[tripId]?.items ?? const <PlaceLog>[]).reversed) {
       if (log.placeId == placeId) return log;
     }
     return null;
@@ -132,7 +219,7 @@ class PlacesStore extends ChangeNotifier {
 
   int logCountForTrips(Set<String> tripIds) => tripIds.fold(
     0,
-    (count, tripId) => count + (_trip(tripId).logs?.length ?? 0),
+    (count, tripId) => count + (_logs[tripId]?.items?.length ?? 0),
   );
 
   /// Saves a new place log and returns its ID.
@@ -146,22 +233,24 @@ class PlacesStore extends ChangeNotifier {
     String? placeId,
     String? note,
     String? location,
-  }) {
+  }) async {
     assert(rating >= 1 && rating <= 5);
-    return _service.addLog(
-      PlaceLog(
-        id: '',
-        tripId: tripId,
-        stopId: stopId,
-        name: name.trim(),
-        type: type,
-        rating: rating,
-        authorId: authorId,
-        placeId: placeId,
-        note: _optional(note),
-        location: _optional(location),
-      ),
+    final draft = PlaceLog(
+      id: '',
+      tripId: tripId,
+      stopId: stopId,
+      name: name.trim(),
+      type: type,
+      rating: rating,
+      authorId: authorId,
+      placeId: placeId,
+      note: _optional(note),
+      location: _optional(location),
     );
+    final id = await _service.addPlaceLog(draft);
+    _logs[tripId]?.put(draft.copyWith(id: id), (log) => log.id);
+    _notify();
+    return id;
   }
 
   /// Saves the edited fields of [log]. The trip, author, linked nearby
@@ -174,43 +263,45 @@ class PlacesStore extends ChangeNotifier {
     required int rating,
     String? note,
     String? location,
-  }) {
+  }) async {
     assert(rating >= 1 && rating <= 5);
-    return _service.updateLog(
-      PlaceLog(
-        id: log.id,
-        tripId: log.tripId,
-        stopId: stopId,
-        name: name.trim(),
-        type: type,
-        rating: rating,
-        authorId: log.authorId,
-        placeId: log.placeId,
-        imageUrl: log.imageUrl,
-        note: _optional(note),
-        location: _optional(location),
-      ),
+    final saved = PlaceLog(
+      id: log.id,
+      tripId: log.tripId,
+      stopId: stopId,
+      name: name.trim(),
+      type: type,
+      rating: rating,
+      authorId: log.authorId,
+      placeId: log.placeId,
+      imageUrl: log.imageUrl,
+      note: _optional(note),
+      location: _optional(location),
     );
+    await _service.updatePlaceLog(saved);
+    _logs[saved.tripId]?.put(saved, (l) => l.id);
+    _notify();
   }
 
   /// Deletes the log. Returns false if it is not in the store.
   Future<bool> removeLog(String id) async {
-    for (final trip in _trips.values) {
-      for (final log in trip.logs ?? const <PlaceLog>[]) {
-        if (log.id == id) {
-          await _service.deleteLog(log.tripId, id);
-          return true;
-        }
-      }
-    }
-    return false;
+    final log = _find(_logs, (l) => l.id == id);
+    if (log == null) return false;
+    await _service.deletePlaceLog(log.tripId, id);
+    _logs[log.tripId]?.drop((l) => l.id == id);
+    _notify();
+    return true;
   }
 
   // Nearby places
 
-  /// Nearby places of the city, nearest first.
-  List<NearbyPlace> nearbyFor(String cityKey, {PlaceType? type}) {
-    return (_city(cityKey).places ?? const <NearbyPlace>[])
+  /// Nearby places of [cityName], nearest first. Empty until [loadNearby]
+  /// has finished.
+  List<NearbyPlace> nearbyForCity(String cityName, {PlaceType? type}) {
+    final places =
+        _nearby[NearbyPlace.normalizeCityKey(cityName)]?.places ??
+        const <NearbyPlace>[];
+    return places
         .where((place) => type == null || place.type == type)
         .toList()
       ..sort((a, b) {
@@ -221,59 +312,59 @@ class PlacesStore extends ChangeNotifier {
 
   // Listening
 
-  _TripData _trip(String tripId) => _trips[tripId] ??= _listen(tripId);
-
-  _TripData _listen(String tripId) {
-    final data = _TripData();
-    data.activitySub = _service
+  _Feed<Activity> _listenActivities(String tripId) {
+    final feed = _Feed<Activity>();
+    feed.subscription = _service
         .watchActivities(tripId)
         .listen(
           (items) {
-            data.activities = items;
-            data.activityError = null;
+            feed.items = items;
+            feed.error = null;
             _notify();
           },
           onError: (Object error) {
-            data.activityError = _messageFor(
-              error,
-              'Could not load activities.',
-            );
+            feed.error = _messageFor(error, 'Could not load activities.');
             _notify();
           },
         );
-    data.logSub = _service
-        .watchLogs(tripId)
-        .listen(
-          (items) {
-            data.logs = items;
-            data.logError = null;
-            _notify();
-          },
-          onError: (Object error) {
-            data.logError = _messageFor(error, 'Could not load place logs.');
-            _notify();
-          },
-        );
-    return data;
+    return feed;
   }
 
-  _CityData _city(String cityKey) => _cities[cityKey] ??= _load(cityKey);
-
-  _CityData _load(String cityKey) {
-    final data = _CityData();
-    _service
-        .nearbyPlaces(cityKey)
-        .then(
-          (places) {
-            data.places = places;
+  _Feed<PlaceLog> _listenLogs(String tripId) {
+    final feed = _Feed<PlaceLog>();
+    feed.subscription = _service
+        .watchPlaceLogs(tripId)
+        .listen(
+          (items) {
+            feed.items = items;
+            feed.error = null;
             _notify();
+            _userStore?.ensureLoaded({for (final log in items) log.authorId});
           },
           onError: (Object error) {
-            data.error = _messageFor(error, 'Could not load nearby places.');
+            feed.error = _messageFor(error, 'Could not load place logs.');
             _notify();
           },
         );
-    return data;
+    return feed;
+  }
+
+  static T? _find<T>(Map<String, _Feed<T>> feeds, bool Function(T) test) {
+    for (final feed in feeds.values) {
+      for (final item in feed.items ?? <T>[]) {
+        if (test(item)) return item;
+      }
+    }
+    return null;
+  }
+
+  void _cancelAll() {
+    for (final feed in _activities.values) {
+      feed.cancel();
+    }
+    for (final feed in _logs.values) {
+      feed.cancel();
+    }
   }
 
   void _notify() {
@@ -291,44 +382,41 @@ class PlacesStore extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    for (final trip in _trips.values) {
-      trip.cancel();
-    }
+    _cancelAll();
     super.dispose();
   }
 }
 
-/// Activities and logs of one trip, null until the first list arrives.
-class _TripData {
-  List<Activity>? activities;
-  List<PlaceLog>? logs;
-  String? activityError;
-  String? logError;
-  StreamSubscription<List<Activity>>? activitySub;
-  StreamSubscription<List<PlaceLog>>? logSub;
+/// Live list of one trip, null until the first list arrives.
+class _Feed<T> {
+  List<T>? items;
+  String? error;
+  StreamSubscription<List<T>>? subscription;
 
-  String? get error => activityError ?? logError;
+  bool get isLoading => items == null && error == null;
 
-  LoadStatus get status {
-    if (error != null) return LoadStatus.error;
-    if (activities == null || logs == null) return LoadStatus.loading;
-    return LoadStatus.ready;
+  /// Adds [item], or replaces the item with the same key.
+  void put(T item, String Function(T) key) {
+    final list = List.of(items ?? <T>[]);
+    final index = list.indexWhere((e) => key(e) == key(item));
+    if (index == -1) {
+      list.add(item);
+    } else {
+      list[index] = item;
+    }
+    items = List.unmodifiable(list);
   }
 
-  void cancel() {
-    activitySub?.cancel();
-    logSub?.cancel();
+  void drop(bool Function(T) test) {
+    items = List.unmodifiable((items ?? <T>[]).where((e) => !test(e)));
   }
+
+  void cancel() => subscription?.cancel();
 }
 
-/// Nearby catalog of one city, null until it is loaded.
-class _CityData {
+/// Nearby catalog of one city while it loads and after.
+class _NearbyLoad {
   List<NearbyPlace>? places;
   String? error;
-
-  LoadStatus get status {
-    if (error != null) return LoadStatus.error;
-    if (places == null) return LoadStatus.loading;
-    return LoadStatus.ready;
-  }
+  Future<void> future = Future.value();
 }
