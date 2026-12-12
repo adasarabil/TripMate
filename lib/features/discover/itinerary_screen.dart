@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
 import '../../data/demo_models.dart';
-import '../../data/places_store.dart' show PlacesStore;
+import '../../data/places_store.dart' show LoadStatus, PlacesStore;
 import '../../data/trip_store.dart';
 import '../../models/activity.dart';
 import '../../ui/app_theme.dart';
@@ -49,9 +49,13 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   }
 
   Future<void> _removeActivity(Activity activity) async {
-    if (await confirmRemoval(context, activity.title) && mounted) {
-      context.read<PlacesStore>().removeActivity(activity.id);
-    }
+    if (!await confirmRemoval(context, activity.title) || !mounted) return;
+    final store = context.read<PlacesStore>();
+    await runWithFeedback(
+      context,
+      () => store.removeActivity(activity.id),
+      success: 'Removed ${activity.title}',
+    );
   }
 
   @override
@@ -66,11 +70,9 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
 
     final days = stopDays(stop);
     final selected = days.contains(_day) ? _day! : days.first;
-    final activities = context.watch<PlacesStore>().activitiesFor(
-      _tripId,
-      _stopId,
-      selected,
-    );
+    final store = context.watch<PlacesStore>();
+    final status = store.statusFor(_tripId);
+    final activities = store.activitiesFor(_tripId, _stopId, selected);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -121,7 +123,14 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            if (activities.isEmpty)
+            if (status == LoadStatus.loading)
+              const DiscoverLoadingState()
+            else if (status == LoadStatus.error)
+              DiscoverErrorState(
+                message: store.errorFor(_tripId)!,
+                onRetry: () => store.retry(_tripId),
+              )
+            else if (activities.isEmpty)
               const DiscoverEmptyState(
                 message: 'No activities for this day yet. Add one with +.',
               )

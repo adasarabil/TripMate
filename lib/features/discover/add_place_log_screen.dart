@@ -5,6 +5,7 @@ import '../../app/demo_session.dart';
 import '../../app/step22_routes.dart';
 import '../../data/places_store.dart' show PlacesStore;
 import '../../data/trip_store.dart';
+import '../../models/place_log.dart';
 import '../../models/place_type.dart';
 import '../../ui/app_theme.dart';
 import 'discover_common.dart';
@@ -20,14 +21,17 @@ class AddPlaceLogScreen extends StatefulWidget {
 
 class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final _name = TextEditingController(text: widget.args.place?.name);
-  final _note = TextEditingController();
-  final _location = TextEditingController();
+  late final PlaceLog? _editing = widget.args.log;
+  late final _name = TextEditingController(
+    text: _editing?.name ?? widget.args.place?.name,
+  );
+  late final _note = TextEditingController(text: _editing?.note);
+  late final _location = TextEditingController(text: _editing?.location);
   late String? _stopId = widget.args.stopId;
-  late var _type = widget.args.place?.type ?? PlaceType.food;
-  int? _rating;
+  late var _type = _editing?.type ?? widget.args.place?.type ?? PlaceType.food;
+  late int? _rating = _editing?.rating;
   var _submitted = false;
-  var _saved = false;
+  var _saving = false;
 
   @override
   void dispose() {
@@ -41,26 +45,48 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
     _location.text = 'Near $hotelAddress';
   }
 
-  void _submit() {
-    if (_saved) return;
+  Future<void> _submit() async {
+    if (_saving) return;
     setState(() => _submitted = true);
     if (!_formKey.currentState!.validate()) return;
     final trip = context.read<TripStore>().byId(widget.args.tripId);
     final stop = findStop(trip, _stopId);
     if (stop == null) return;
 
-    _saved = true;
-    context.read<PlacesStore>().addLog(
-      tripId: widget.args.tripId,
-      stopId: stop.id,
-      name: _name.text,
-      type: _type,
-      rating: _rating!,
-      authorId: context.read<DemoSession>().currentUserId,
-      placeId: widget.args.place?.id,
-      note: _note.text,
-      location: _location.text,
+    setState(() => _saving = true);
+    final store = context.read<PlacesStore>();
+    final editing = _editing;
+    final authorId = context.read<DemoSession>().currentUserId;
+    final saved = await runWithFeedback(
+      context,
+      () => editing == null
+          ? store.addLog(
+              tripId: widget.args.tripId,
+              stopId: stop.id,
+              name: _name.text,
+              type: _type,
+              rating: _rating!,
+              authorId: authorId,
+              placeId: widget.args.place?.id,
+              note: _note.text,
+              location: _location.text,
+            )
+          : store.updateLog(
+              editing,
+              stopId: stop.id,
+              name: _name.text,
+              type: _type,
+              rating: _rating!,
+              note: _note.text,
+              location: _location.text,
+            ),
+      success: editing == null ? 'Place log saved' : 'Place log updated',
     );
+    if (!mounted) return;
+    if (!saved) {
+      setState(() => _saving = false);
+      return;
+    }
     FocusScope.of(context).unfocus();
     Navigator.pop(context, stop.id);
   }
@@ -75,7 +101,9 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
     final stop = findStop(trip, _stopId);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Place Log')),
+      appBar: AppBar(
+        title: Text(_editing == null ? 'Add Place Log' : 'Edit Place Log'),
+      ),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -168,7 +196,7 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 FilledButton(
                   onPressed: _submit,
-                  child: const Text('Save Log'),
+                  child: Text(_editing == null ? 'Save Log' : 'Save Changes'),
                 ),
               ],
             ),

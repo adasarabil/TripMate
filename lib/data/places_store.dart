@@ -1,25 +1,73 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/activity.dart';
 import '../models/nearby_place.dart';
 import '../models/place_log.dart';
 import '../models/place_type.dart';
+import '../services/in_memory_places_service.dart';
+import '../services/places_service.dart';
+import '../services/service_exception.dart';
 
 export '../models/activity.dart';
 export '../models/nearby_place.dart';
 export '../models/place_log.dart';
 export '../models/place_type.dart';
 
+/// Where a list of data is in its loading cycle.
+enum LoadStatus { loading, ready, error }
+
+/// Discover data (activities, place logs and nearby places) kept in sync
+/// with a [PlacesService].
+///
+/// A trip starts listening the first time a screen asks for its data, so
+/// screens can call the read methods straight from `build`. Writes go to the
+/// service, and the new lists come back through the same listeners, so every
+/// screen watching the store updates without a manual refresh.
+///
+/// Without a [service] the store uses an in-memory copy of the sample data,
+/// so the app and its tests keep working until the Firestore service is
+/// passed in.
 class PlacesStore extends ChangeNotifier {
-  final List<Activity> _activities = List.of(_seedActivities);
-  final List<PlaceLog> _logs = List.of(_seedLogs);
-  var _sequence = 0;
+  PlacesStore({PlacesService? service})
+    : _service = service ?? InMemoryPlacesService.seeded();
+
+  final PlacesService _service;
+  final _trips = <String, _TripData>{};
+  final _cities = <String, _CityData>{};
+  var _disposed = false;
+
+  // Loading state
+
+  LoadStatus statusFor(String tripId) => _trip(tripId).status;
+
+  String? errorFor(String tripId) => _trip(tripId).error;
+
+  /// Listens to the trip again after a load error.
+  void retry(String tripId) {
+    _trips.remove(tripId)?.cancel();
+    _trip(tripId);
+    notifyListeners();
+  }
+
+  LoadStatus nearbyStatusFor(String cityKey) => _city(cityKey).status;
+
+  String? nearbyErrorFor(String cityKey) => _city(cityKey).error;
+
+  /// Loads the nearby catalog of the city again after a load error.
+  void retryNearby(String cityKey) {
+    _cities.remove(cityKey);
+    _city(cityKey);
+    notifyListeners();
+  }
+
+  // Activities
 
   List<Activity> activitiesFor(String tripId, String stopId, DateTime day) {
-    return _activities
+    return (_trip(tripId).activities ?? const <Activity>[])
         .where(
           (a) =>
-              a.tripId == tripId &&
               a.stopId == stopId &&
               a.start.year == day.year &&
               a.start.month == day.month &&
@@ -32,7 +80,8 @@ class PlacesStore extends ChangeNotifier {
       });
   }
 
-  String addActivity({
+  /// Saves a new activity and returns its ID.
+  Future<String> addActivity({
     required String tripId,
     required String stopId,
     required DateTime start,
@@ -40,10 +89,9 @@ class PlacesStore extends ChangeNotifier {
     String? location,
     String? note,
   }) {
-    final id = _newId('activity', (id) => _activities.any((a) => a.id == id));
-    _activities.add(
+    return _service.addActivity(
       Activity(
-        id: id,
+        id: '',
         tripId: tripId,
         stopId: stopId,
         start: start,
@@ -52,37 +100,43 @@ class PlacesStore extends ChangeNotifier {
         note: _optional(note),
       ),
     );
-    notifyListeners();
-    return id;
   }
 
-  bool removeActivity(String id) {
-    final lengthBefore = _activities.length;
-    _activities.removeWhere((a) => a.id == id);
-    if (_activities.length == lengthBefore) return false;
-    notifyListeners();
-    return true;
+  /// Deletes the activity. Returns false if it is not in the store.
+  Future<bool> removeActivity(String id) async {
+    for (final trip in _trips.values) {
+      for (final activity in trip.activities ?? const <Activity>[]) {
+        if (activity.id == id) {
+          await _service.deleteActivity(activity.tripId, id);
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
+  // Place logs
+
+  /// Logs of one stop, newest first.
   List<PlaceLog> logsFor(String tripId, String stopId, {PlaceType? type}) => [
-    for (final log in _logs.reversed)
-      if (log.tripId == tripId &&
-          log.stopId == stopId &&
-          (type == null || log.type == type))
-        log,
+    for (final log in (_trip(tripId).logs ?? const <PlaceLog>[]).reversed)
+      if (log.stopId == stopId && (type == null || log.type == type)) log,
   ];
 
   PlaceLog? logForPlace(String tripId, String placeId) {
-    for (final log in _logs.reversed) {
-      if (log.tripId == tripId && log.placeId == placeId) return log;
+    for (final log in (_trip(tripId).logs ?? const <PlaceLog>[]).reversed) {
+      if (log.placeId == placeId) return log;
     }
     return null;
   }
 
-  int logCountForTrips(Set<String> tripIds) =>
-      _logs.where((log) => tripIds.contains(log.tripId)).length;
+  int logCountForTrips(Set<String> tripIds) => tripIds.fold(
+    0,
+    (count, tripId) => count + (_trip(tripId).logs?.length ?? 0),
+  );
 
-  String addLog({
+  /// Saves a new place log and returns its ID.
+  Future<String> addLog({
     required String tripId,
     required String stopId,
     required String name,
@@ -94,10 +148,9 @@ class PlacesStore extends ChangeNotifier {
     String? location,
   }) {
     assert(rating >= 1 && rating <= 5);
-    final id = _newId('log', (id) => _logs.any((log) => log.id == id));
-    _logs.add(
+    return _service.addLog(
       PlaceLog(
-        id: id,
+        id: '',
         tripId: tripId,
         stopId: stopId,
         name: name.trim(),
@@ -109,32 +162,56 @@ class PlacesStore extends ChangeNotifier {
         location: _optional(location),
       ),
     );
-    notifyListeners();
-    return id;
   }
 
-  bool removeLog(String id) {
-    final lengthBefore = _logs.length;
-    _logs.removeWhere((log) => log.id == id);
-    if (_logs.length == lengthBefore) return false;
-    notifyListeners();
-    return true;
-  }
-
-  List<NearbyPlace> nearbyFor(
-    String tripId,
-    String stopId, {
-    PlaceType? type,
+  /// Saves the edited fields of [log]. The trip, author, linked nearby
+  /// place and photo stay the same.
+  Future<void> updateLog(
+    PlaceLog log, {
+    required String stopId,
+    required String name,
+    required PlaceType type,
+    required int rating,
+    String? note,
+    String? location,
   }) {
-    final seen = <String>{};
-    return _seedNearby
-        .where(
-          (place) =>
-              place.tripId == tripId &&
-              place.stopId == stopId &&
-              (type == null || place.type == type) &&
-              seen.add(place.id),
-        )
+    assert(rating >= 1 && rating <= 5);
+    return _service.updateLog(
+      PlaceLog(
+        id: log.id,
+        tripId: log.tripId,
+        stopId: stopId,
+        name: name.trim(),
+        type: type,
+        rating: rating,
+        authorId: log.authorId,
+        placeId: log.placeId,
+        imageUrl: log.imageUrl,
+        note: _optional(note),
+        location: _optional(location),
+      ),
+    );
+  }
+
+  /// Deletes the log. Returns false if it is not in the store.
+  Future<bool> removeLog(String id) async {
+    for (final trip in _trips.values) {
+      for (final log in trip.logs ?? const <PlaceLog>[]) {
+        if (log.id == id) {
+          await _service.deleteLog(log.tripId, id);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // Nearby places
+
+  /// Nearby places of the city, nearest first.
+  List<NearbyPlace> nearbyFor(String cityKey, {PlaceType? type}) {
+    return (_city(cityKey).places ?? const <NearbyPlace>[])
+        .where((place) => type == null || place.type == type)
         .toList()
       ..sort((a, b) {
         final byDistance = a.distanceMeters.compareTo(b.distanceMeters);
@@ -142,248 +219,116 @@ class PlacesStore extends ChangeNotifier {
       });
   }
 
-  String _newId(String prefix, bool Function(String id) isTaken) {
-    String id;
-    do {
-      id = '$prefix-${++_sequence}';
-    } while (isTaken(id));
-    return id;
+  // Listening
+
+  _TripData _trip(String tripId) => _trips[tripId] ??= _listen(tripId);
+
+  _TripData _listen(String tripId) {
+    final data = _TripData();
+    data.activitySub = _service
+        .watchActivities(tripId)
+        .listen(
+          (items) {
+            data.activities = items;
+            data.activityError = null;
+            _notify();
+          },
+          onError: (Object error) {
+            data.activityError = _messageFor(
+              error,
+              'Could not load activities.',
+            );
+            _notify();
+          },
+        );
+    data.logSub = _service
+        .watchLogs(tripId)
+        .listen(
+          (items) {
+            data.logs = items;
+            data.logError = null;
+            _notify();
+          },
+          onError: (Object error) {
+            data.logError = _messageFor(error, 'Could not load place logs.');
+            _notify();
+          },
+        );
+    return data;
   }
+
+  _CityData _city(String cityKey) => _cities[cityKey] ??= _load(cityKey);
+
+  _CityData _load(String cityKey) {
+    final data = _CityData();
+    _service
+        .nearbyPlaces(cityKey)
+        .then(
+          (places) {
+            data.places = places;
+            _notify();
+          },
+          onError: (Object error) {
+            data.error = _messageFor(error, 'Could not load nearby places.');
+            _notify();
+          },
+        );
+    return data;
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  static String _messageFor(Object error, String fallback) =>
+      error is DataServiceException ? error.message : fallback;
 
   static String? _optional(String? value) {
     final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
 
-  static const _trip = 'interrail-summer';
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final trip in _trips.values) {
+      trip.cancel();
+    }
+    super.dispose();
+  }
+}
 
-  static final _seedActivities = List<Activity>.unmodifiable([
-    Activity(
-      id: 'rome-colosseum-tour',
-      tripId: _trip,
-      stopId: 'rome',
-      start: DateTime(2026, 7, 12, 9),
-      title: 'Colosseum tour',
-      location: 'Piazza del Colosseo',
-    ),
-    Activity(
-      id: 'rome-trastevere-lunch',
-      tripId: _trip,
-      stopId: 'rome',
-      start: DateTime(2026, 7, 12, 13),
-      title: 'Lunch in Trastevere',
-      location: 'Trastevere',
-    ),
-    Activity(
-      id: 'rome-trevi-walk',
-      tripId: _trip,
-      stopId: 'rome',
-      start: DateTime(2026, 7, 12, 18),
-      title: 'Trevi Fountain walk',
-      location: 'Piazza di Trevi',
-    ),
-    Activity(
-      id: 'rome-vatican',
-      tripId: _trip,
-      stopId: 'rome',
-      start: DateTime(2026, 7, 13, 10),
-      title: 'Vatican Museums',
-      location: 'Viale Vaticano',
-    ),
-    Activity(
-      id: 'florence-duomo',
-      tripId: _trip,
-      stopId: 'florence',
-      start: DateTime(2026, 7, 14, 15),
-      title: 'Duomo climb',
-      location: 'Piazza del Duomo',
-    ),
-    Activity(
-      id: 'venice-gondola',
-      tripId: _trip,
-      stopId: 'venice',
-      start: DateTime(2026, 7, 17, 11),
-      title: 'Gondola ride',
-      location: 'Grand Canal',
-    ),
-  ]);
+/// Activities and logs of one trip, null until the first list arrives.
+class _TripData {
+  List<Activity>? activities;
+  List<PlaceLog>? logs;
+  String? activityError;
+  String? logError;
+  StreamSubscription<List<Activity>>? activitySub;
+  StreamSubscription<List<PlaceLog>>? logSub;
 
-  static const _unsplash = 'https://images.unsplash.com/photo-';
-  static const _thumb = '?w=200&h=200&fit=crop';
+  String? get error => activityError ?? logError;
 
-  static const _seedLogs = <PlaceLog>[
-    PlaceLog(
-      id: 'log-rome-colosseum',
-      tripId: _trip,
-      stopId: 'rome',
-      name: 'Colosseum',
-      type: PlaceType.activity,
-      rating: 4,
-      authorId: 'ata',
-      placeId: 'rome-colosseum',
-      note: 'Book the morning slot to skip the queue.',
-      imageUrl: '${_unsplash}1552832230-c0197dd311b5$_thumb',
-    ),
-    PlaceLog(
-      id: 'log-rome-da-enzo',
-      tripId: _trip,
-      stopId: 'rome',
-      name: 'Da Enzo al 29',
-      type: PlaceType.food,
-      rating: 5,
-      authorId: 'naz',
-      placeId: 'rome-da-enzo',
-      note: 'Best cacio e pepe of the trip.',
-      imageUrl: '${_unsplash}1621996346565-e3dbc646d9a9$_thumb',
-    ),
-    PlaceLog(
-      id: 'log-rome-gelateria',
-      tripId: _trip,
-      stopId: 'rome',
-      name: 'Gelateria del Teatro',
-      type: PlaceType.food,
-      rating: 5,
-      authorId: 'emre',
-      placeId: 'rome-gelateria',
-      note: 'Try the lavender flavour.',
-    ),
-    PlaceLog(
-      id: 'log-florence-duomo',
-      tripId: _trip,
-      stopId: 'florence',
-      name: 'Duomo terrace',
-      type: PlaceType.activity,
-      rating: 5,
-      authorId: 'arda',
-      placeId: 'florence-duomo',
-      note: '463 steps, worth every one.',
-      imageUrl: '${_unsplash}1541370976299-4d24ebbc9077$_thumb',
-    ),
-    PlaceLog(
-      id: 'log-florence-trattoria',
-      tripId: _trip,
-      stopId: 'florence',
-      name: 'Trattoria Mario',
-      type: PlaceType.food,
-      rating: 4,
-      authorId: 'ada',
-      placeId: 'florence-trattoria',
-      note: 'Lunch only, cash only.',
-      imageUrl: '${_unsplash}1557499305-0af888c3d8ec$_thumb',
-    ),
-    PlaceLog(
-      id: 'log-venice-grand-canal',
-      tripId: _trip,
-      stopId: 'venice',
-      name: 'Grand Canal at sunset',
-      type: PlaceType.activity,
-      rating: 5,
-      authorId: 'naz',
-      placeId: 'venice-grand-canal',
-      imageUrl: '${_unsplash}1514890547357-a9ee288728e0$_thumb',
-    ),
-  ];
+  LoadStatus get status {
+    if (error != null) return LoadStatus.error;
+    if (activities == null || logs == null) return LoadStatus.loading;
+    return LoadStatus.ready;
+  }
 
-  static const _seedNearby = <NearbyPlace>[
-    NearbyPlace(
-      id: 'rome-gelateria',
-      cityKey: 'rome',
-      tripId: _trip,
-      stopId: 'rome',
-      name: 'Gelateria del Teatro',
-      type: PlaceType.food,
-      distanceMeters: 350,
-      description: 'Artisan gelato in a quiet alley.',
-    ),
-    NearbyPlace(
-      id: 'rome-trevi',
-      cityKey: 'rome',
-      tripId: _trip,
-      stopId: 'rome',
-      name: 'Trevi Fountain',
-      type: PlaceType.activity,
-      distanceMeters: 900,
-      description: 'Baroque fountain, best before 8 am.',
-    ),
-    NearbyPlace(
-      id: 'rome-colosseum',
-      cityKey: 'rome',
-      tripId: _trip,
-      stopId: 'rome',
-      name: 'Colosseum',
-      type: PlaceType.activity,
-      distanceMeters: 1400,
-      description: 'Ancient amphitheatre with guided tours.',
-    ),
-    NearbyPlace(
-      id: 'rome-da-enzo',
-      cityKey: 'rome',
-      tripId: _trip,
-      stopId: 'rome',
-      name: 'Da Enzo al 29',
-      type: PlaceType.food,
-      distanceMeters: 2800,
-      description: 'Roman trattoria in Trastevere.',
-    ),
-    NearbyPlace(
-      id: 'rome-vatican',
-      cityKey: 'rome',
-      tripId: _trip,
-      stopId: 'rome',
-      name: 'Vatican Museums',
-      type: PlaceType.activity,
-      distanceMeters: 3100,
-      description: 'Sistine Chapel and papal collections.',
-    ),
-    NearbyPlace(
-      id: 'florence-trattoria',
-      cityKey: 'florence',
-      tripId: _trip,
-      stopId: 'florence',
-      name: 'Trattoria Mario',
-      type: PlaceType.food,
-      distanceMeters: 450,
-      description: 'Family-run lunch spot near the market.',
-    ),
-    NearbyPlace(
-      id: 'florence-duomo',
-      cityKey: 'florence',
-      tripId: _trip,
-      stopId: 'florence',
-      name: 'Duomo terrace',
-      type: PlaceType.activity,
-      distanceMeters: 750,
-      description: 'Climb the dome for a view over the city.',
-    ),
-    NearbyPlace(
-      id: 'florence-uffizi',
-      cityKey: 'florence',
-      tripId: _trip,
-      stopId: 'florence',
-      name: 'Uffizi Gallery',
-      type: PlaceType.activity,
-      distanceMeters: 1200,
-      description: 'Renaissance masterpieces by the Arno.',
-    ),
-    NearbyPlace(
-      id: 'venice-cicchetti',
-      cityKey: 'venice',
-      tripId: _trip,
-      stopId: 'venice',
-      name: 'Cantina Do Mori',
-      type: PlaceType.food,
-      distanceMeters: 600,
-      description: 'Historic bacaro serving cicchetti.',
-    ),
-    NearbyPlace(
-      id: 'venice-grand-canal',
-      cityKey: 'venice',
-      tripId: _trip,
-      stopId: 'venice',
-      name: 'Grand Canal at sunset',
-      type: PlaceType.activity,
-      distanceMeters: 1100,
-      description: 'Watch the sunset from the Accademia bridge.',
-    ),
-  ];
+  void cancel() {
+    activitySub?.cancel();
+    logSub?.cancel();
+  }
+}
+
+/// Nearby catalog of one city, null until it is loaded.
+class _CityData {
+  List<NearbyPlace>? places;
+  String? error;
+
+  LoadStatus get status {
+    if (error != null) return LoadStatus.error;
+    if (places == null) return LoadStatus.loading;
+    return LoadStatus.ready;
+  }
 }

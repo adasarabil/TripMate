@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
 import '../../data/demo_models.dart';
-import '../../data/places_store.dart' show PlacesStore;
+import '../../data/places_store.dart' show LoadStatus, PlacesStore;
 import '../../data/trip_store.dart';
 import '../../models/nearby_place.dart';
 import '../../models/place_log.dart';
@@ -34,7 +34,9 @@ class _NearbyScreenState extends State<NearbyScreen> {
       );
     }
     final store = context.watch<PlacesStore>();
-    final places = store.nearbyFor(args.tripId, stop.id, type: _type);
+    final cityKey = NearbyPlace.normalizeCityKey(stop.name);
+    final status = store.nearbyStatusFor(cityKey);
+    final places = store.nearbyFor(cityKey, type: _type);
     final theme = Theme.of(context);
     final meta = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -88,7 +90,14 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 style: meta,
               ),
               const SizedBox(height: AppSpacing.md),
-              if (places.isEmpty)
+              if (status == LoadStatus.loading)
+                const DiscoverLoadingState()
+              else if (status == LoadStatus.error)
+                DiscoverErrorState(
+                  message: store.nearbyErrorFor(cityKey)!,
+                  onRetry: () => store.retryNearby(cityKey),
+                )
+              else if (places.isEmpty)
                 DiscoverEmptyState(
                   message: _type == null
                       ? 'No recommendations for ${stop.name} yet.'

@@ -96,7 +96,10 @@ void main() {
 
   testWidgets('Places tab filters, logs and removes a place', (tester) async {
     final places = await _open(tester, AppRoute.tripDetail, _trip);
+    places.logCountForTrips({_trip});
+    await tester.pumpAndSettle();
     final count = places.logCountForTrips({_trip});
+    expect(count, greaterThan(0));
 
     await _tap(tester, find.text('Places'));
     expect(find.text('Colosseum'), findsOneWidget);
@@ -129,7 +132,33 @@ void main() {
     await _tap(tester, find.byTooltip('Remove Pantheon'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('Pantheon'), findsNothing);
+    expect(find.text('Removed Pantheon'), findsOneWidget);
     expect(places.logCountForTrips({_trip}), count);
+  });
+
+  testWidgets('Editing a place log saves the new rating and note', (
+    tester,
+  ) async {
+    final places = await _open(tester, AppRoute.tripDetail, _trip);
+    await _tap(tester, find.text('Places'));
+
+    await _tap(tester, find.byTooltip('Edit Da Enzo al 29'));
+    expect(find.text('Edit Place Log'), findsOneWidget);
+    final name = tester.widget<TextFormField>(
+      find.byKey(const Key('log-name')),
+    );
+    expect(name.controller!.text, 'Da Enzo al 29');
+
+    await _tap(tester, find.byTooltip('3 stars'));
+    await tester.enterText(find.byKey(const Key('log-note')), 'Busy at 8.');
+    await _tap(tester, _filled('Save Changes'));
+
+    expect(find.text('Edit Place Log'), findsNothing);
+    expect(find.text('Busy at 8.'), findsOneWidget);
+    expect(find.text('Place log updated'), findsOneWidget);
+    final log = places.logForPlace(_trip, 'rome-da-enzo');
+    expect(log?.rating, 3);
+    expect(log?.authorId, 'naz');
   });
 
   testWidgets('Nearby lists places nearest first', (tester) async {

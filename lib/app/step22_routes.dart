@@ -135,11 +135,17 @@ class ExpenseFormArgs {
 }
 
 class PlaceFormArgs {
-  const PlaceFormArgs(this.tripId, [this.stopId, this.place]);
+  const PlaceFormArgs(this.tripId, [this.stopId, this.place, this.log]);
+
+  /// Opens the form to edit an existing [log].
+  PlaceFormArgs.edit(PlaceLog log) : this(log.tripId, log.stopId, null, log);
 
   final String tripId;
   final String? stopId;
   final NearbyPlace? place;
+
+  /// The log being edited, or null when adding a new one.
+  final PlaceLog? log;
 }
 
 class UnavailableScreen extends StatelessWidget {

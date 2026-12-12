@@ -9,23 +9,26 @@ import 'service_exception.dart';
 /// nearby places catalog.
 ///
 /// Collections:
-/// - `activities/{activityId}`: filtered by `tripId` and `stopId`.
-/// - `place_logs/{logId}`: filtered by `tripId` and `stopId`.
+/// - `trips/{tripId}/activities/{activityId}`: activities of one trip.
+/// - `trips/{tripId}/place_logs/{logId}`: place logs of one trip.
 /// - `nearby_places/{placeId}`: shared catalog, filtered by `cityKey`.
 ///
-/// The Firestore implementation and the in-memory test fake both build on
+/// Activities and logs live under their trip, the same layout the seed
+/// service writes, so only members of the trip can reach them.
+///
+/// The Firestore implementation and the in-memory version both build on
 /// this interface, so `PlacesStore` does not depend on Firestore directly.
 abstract interface class PlacesService {
-  /// Emits the activities of one trip stop whenever they change.
-  Stream<List<Activity>> watchActivities(String tripId, String stopId);
+  /// Emits all activities of one trip whenever they change.
+  Stream<List<Activity>> watchActivities(String tripId);
 
   /// Saves a new activity and returns the id of the stored document.
   Future<String> addActivity(Activity activity);
 
-  Future<void> deleteActivity(String activityId);
+  Future<void> deleteActivity(String tripId, String activityId);
 
-  /// Emits the place logs of one trip stop whenever they change.
-  Stream<List<PlaceLog>> watchLogs(String tripId, String stopId);
+  /// Emits all place logs of one trip whenever they change.
+  Stream<List<PlaceLog>> watchLogs(String tripId);
 
   /// Saves a new place log and returns the id of the stored document.
   Future<String> addLog(PlaceLog log);
@@ -33,16 +36,13 @@ abstract interface class PlacesService {
   /// Replaces the stored log that has the same [PlaceLog.id].
   Future<void> updateLog(PlaceLog log);
 
-  Future<void> deleteLog(String logId);
+  Future<void> deleteLog(String tripId, String logId);
 
   /// Loads the nearby places catalog for one city.
   Future<List<NearbyPlace>> nearbyPlaces(String cityKey);
 }
 
 /// [PlacesService] backed by Cloud Firestore.
-///
-/// Lists are sorted on the device instead of with `orderBy`, so the
-/// `tripId` + `stopId` filters do not need a composite index.
 class FirestorePlacesService implements PlacesService {
   FirestorePlacesService({FirebaseFirestore? firestore})
       : _firestore = firestore;
@@ -51,65 +51,54 @@ class FirestorePlacesService implements PlacesService {
 
   FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
 
-  CollectionReference<Map<String, dynamic>> get _activities =>
-      _db.collection('activities');
+  CollectionReference<Map<String, dynamic>> _activities(String tripId) =>
+      _db.collection('trips').doc(tripId).collection('activities');
 
-  CollectionReference<Map<String, dynamic>> get _logs =>
-      _db.collection('place_logs');
+  CollectionReference<Map<String, dynamic>> _logs(String tripId) =>
+      _db.collection('trips').doc(tripId).collection('place_logs');
 
   CollectionReference<Map<String, dynamic>> get _nearby =>
       _db.collection('nearby_places');
 
   @override
-  Stream<List<Activity>> watchActivities(String tripId, String stopId) =>
-      _activities
-          .where('tripId', isEqualTo: tripId)
-          .where('stopId', isEqualTo: stopId)
-          .snapshots()
-          .map((snapshot) {
-            final items = [
-              for (final doc in snapshot.docs)
-                Activity.fromMap(doc.data(), id: doc.id),
-            ];
-            items.sort((a, b) => a.start.compareTo(b.start));
-            return items;
-          })
-          .handleError(
-            (Object error) => throw mapFirestoreException(
-              error,
-              fallback: 'Could not load activities.',
-            ),
-          );
+  Stream<List<Activity>> watchActivities(String tripId) => _activities(tripId)
+      .snapshots()
+      .map(
+        (snapshot) => [
+          for (final doc in snapshot.docs)
+            Activity.fromMap(doc.data(), id: doc.id),
+        ],
+      )
+      .handleError(
+        (Object error) => throw mapFirestoreException(
+          error,
+          fallback: 'Could not load activities.',
+        ),
+      );
 
   @override
   Future<String> addActivity(Activity activity) =>
       _guard('Could not save the activity.', () async {
-        final ref = _activities.doc();
+        final ref = _activities(activity.tripId).doc();
         await ref.set(activity.copyWith(id: ref.id).toMap());
         return ref.id;
       });
 
   @override
-  Future<void> deleteActivity(String activityId) => _guard(
+  Future<void> deleteActivity(String tripId, String activityId) => _guard(
         'Could not delete the activity.',
-        () => _activities.doc(activityId).delete(),
+        () => _activities(tripId).doc(activityId).delete(),
       );
 
   @override
-  Stream<List<PlaceLog>> watchLogs(String tripId, String stopId) => _logs
-      .where('tripId', isEqualTo: tripId)
-      .where('stopId', isEqualTo: stopId)
+  Stream<List<PlaceLog>> watchLogs(String tripId) => _logs(tripId)
       .snapshots()
-      .map((snapshot) {
-        final items = [
+      .map(
+        (snapshot) => [
           for (final doc in snapshot.docs)
             PlaceLog.fromMap(doc.data(), id: doc.id),
-        ];
-        items.sort(
-          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-        );
-        return items;
-      })
+        ],
+      )
       .handleError(
         (Object error) => throw mapFirestoreException(
           error,
@@ -120,7 +109,7 @@ class FirestorePlacesService implements PlacesService {
   @override
   Future<String> addLog(PlaceLog log) =>
       _guard('Could not save the place log.', () async {
-        final ref = _logs.doc();
+        final ref = _logs(log.tripId).doc();
         await ref.set(log.copyWith(id: ref.id).toMap());
         return ref.id;
       });
@@ -128,13 +117,13 @@ class FirestorePlacesService implements PlacesService {
   @override
   Future<void> updateLog(PlaceLog log) => _guard(
         'Could not update the place log.',
-        () => _logs.doc(log.id).update(log.toMap()),
+        () => _logs(log.tripId).doc(log.id).set(log.toMap()),
       );
 
   @override
-  Future<void> deleteLog(String logId) => _guard(
+  Future<void> deleteLog(String tripId, String logId) => _guard(
         'Could not delete the place log.',
-        () => _logs.doc(logId).delete(),
+        () => _logs(tripId).doc(logId).delete(),
       );
 
   @override
@@ -142,12 +131,10 @@ class FirestorePlacesService implements PlacesService {
       _guard('Could not load nearby places.', () async {
         final snapshot =
             await _nearby.where('cityKey', isEqualTo: cityKey).get();
-        final items = [
+        return [
           for (final doc in snapshot.docs)
             NearbyPlace.fromMap(doc.data(), id: doc.id),
         ];
-        items.sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
-        return items;
       });
 
   /// Runs a Firestore call and turns its errors into a
