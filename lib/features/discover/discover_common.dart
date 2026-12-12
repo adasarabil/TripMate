@@ -118,9 +118,9 @@ class PlaceThumb extends StatelessWidget {
                   loadingBuilder: (context, child, progress) => progress == null
                       ? child
                       : ColoredBox(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHighest,
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
                           child: const Center(
                             child: SizedBox.square(
                               dimension: 18,
@@ -250,9 +250,13 @@ Future<bool> runWithFeedback(
   required String success,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  void show(String message) => messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  void show(String message) {
+    if (!messenger.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   try {
     await action();
     show(success);

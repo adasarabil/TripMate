@@ -47,8 +47,7 @@ abstract interface class PlacesService {
 
 /// [PlacesService] backed by Cloud Firestore.
 class FirestorePlacesService implements PlacesService {
-  FirestorePlacesService({FirebaseFirestore? firestore})
-      : _firestore = firestore;
+  FirestorePlacesService({this._firestore});
 
   final FirebaseFirestore? _firestore;
 
@@ -89,15 +88,15 @@ class FirestorePlacesService implements PlacesService {
 
   @override
   Future<void> updateActivity(Activity activity) => _guard(
-        'Could not update the activity.',
-        () => _activities(activity.tripId).doc(activity.id).set(activity.toMap()),
-      );
+    'Could not update the activity.',
+    () => _activities(activity.tripId).doc(activity.id).set(activity.toMap()),
+  );
 
   @override
   Future<void> deleteActivity(String tripId, String activityId) => _guard(
-        'Could not delete the activity.',
-        () => _activities(tripId).doc(activityId).delete(),
-      );
+    'Could not delete the activity.',
+    () => _activities(tripId).doc(activityId).delete(),
+  );
 
   @override
   Stream<List<PlaceLog>> watchPlaceLogs(String tripId) => _logs(tripId)
@@ -125,21 +124,24 @@ class FirestorePlacesService implements PlacesService {
 
   @override
   Future<void> updatePlaceLog(PlaceLog log) => _guard(
-        'Could not update the place log.',
-        () => _logs(log.tripId).doc(log.id).set(log.toMap()),
-      );
+    'Could not update the place log.',
+    () => _logs(log.tripId).doc(log.id).set(log.toMap()),
+  );
 
   @override
   Future<void> deletePlaceLog(String tripId, String logId) => _guard(
-        'Could not delete the place log.',
-        () => _logs(tripId).doc(logId).delete(),
-      );
+    'Could not delete the place log.',
+    () => _logs(tripId).doc(logId).delete(),
+  );
 
   @override
   Future<List<NearbyPlace>> fetchNearbyForCity(String cityKey) =>
       _guard('Could not load nearby places.', () async {
-        final snapshot =
-            await _nearby.where('cityKey', isEqualTo: cityKey).get();
+        final normalizedKey = NearbyPlace.normalizeCityKey(cityKey);
+        if (normalizedKey.isEmpty) return const [];
+        final snapshot = await _nearby
+            .where('cityKey', isEqualTo: normalizedKey)
+            .get();
         return [
           for (final doc in snapshot.docs)
             NearbyPlace.fromMap(doc.data(), id: doc.id),

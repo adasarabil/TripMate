@@ -33,7 +33,15 @@ export '../models/place_type.dart';
 /// so the app keeps working until the Firestore service is passed in.
 class PlacesStore extends ChangeNotifier {
   PlacesStore({PlacesService? service, this._userStore})
-    : _service = service ?? InMemoryPlacesService.seeded();
+    : _service = service ?? InMemoryPlacesService.seeded() {
+    if (service == null) bindTripLogs(_demoTripIds);
+  }
+
+  static const _demoTripIds = [
+    'interrail-summer',
+    'weekend-in-izmir',
+    'balkan-tour',
+  ];
 
   final PlacesService _service;
   final UserStore? _userStore;
@@ -186,7 +194,15 @@ class PlacesStore extends ChangeNotifier {
 
   /// Saves the edited [activity].
   Future<void> updateActivity(Activity activity) async {
-    final saved = activity.copyWith(title: activity.title.trim());
+    final location = _optional(activity.location);
+    final note = _optional(activity.note);
+    final saved = activity.copyWith(
+      title: activity.title.trim(),
+      location: location,
+      clearLocation: location == null,
+      note: note,
+      clearNote: note == null,
+    );
     await _service.updateActivity(saved);
     _activities[saved.tripId]?.put(saved, (a) => a.id);
     _notify();
@@ -301,9 +317,7 @@ class PlacesStore extends ChangeNotifier {
     final places =
         _nearby[NearbyPlace.normalizeCityKey(cityName)]?.places ??
         const <NearbyPlace>[];
-    return places
-        .where((place) => type == null || place.type == type)
-        .toList()
+    return places.where((place) => type == null || place.type == type).toList()
       ..sort((a, b) {
         final byDistance = a.distanceMeters.compareTo(b.distanceMeters);
         return byDistance != 0 ? byDistance : a.id.compareTo(b.id);

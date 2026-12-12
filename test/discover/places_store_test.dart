@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripmate/data/places_store.dart';
+import 'package:tripmate/data/user_store.dart';
 import 'package:tripmate/services/service_exception.dart';
 
 import '../helpers/fake_places_service.dart';
+import '../helpers/fake_user_service.dart';
 
 const _trip = 'interrail-summer';
 
@@ -254,5 +256,117 @@ void main() {
     store.clear();
     expect(store.logCountForTrips({_trip}), 0);
     expect(store.isLogsLoading(_trip), isTrue);
+  });
+
+  test(
+    'default store loads demo trip logs and seeded catalog cities',
+    () async {
+      final store = PlacesStore();
+      await _flush();
+      expect(store.logCountForTrips({_trip}), 6);
+
+      await store.loadNearby('Çeşme');
+      expect(store.nearbyForCity('Çeşme'), isNotEmpty);
+      expect(
+        store.nearbyForCity('Çeşme').map((p) => p.id),
+        contains('cesme-castle'),
+      );
+    },
+  );
+
+  test('binding trip logs loads log authors into UserStore', () async {
+    final users = UserStore(FakeUserService.seeded());
+    final store = PlacesStore(
+      service: FakePlacesService.seeded(),
+      userStore: users,
+    )..bindTripLogs([_trip]);
+    addTearDown(store.dispose);
+    await _flush();
+
+    expect(users.firstNameOf('naz'), 'Naz');
+    expect(users.firstNameOf('ata'), 'Ata');
+    expect(users.firstNameOf('emre'), 'Emre');
+  });
+
+  test(
+    'failed writes throw DataServiceException and keep local cache',
+    () async {
+      final service = FakePlacesService.seeded();
+      final store = await _boundStore(service);
+      final beforeLogs = store.logCountForTrips({_trip});
+      final existingLog = store.logForPlace(_trip, 'rome-da-enzo')!;
+      final existingActivity = store
+          .activitiesFor(_trip, 'rome', DateTime(2026, 7, 12))
+          .first;
+
+      service.writeError = const DataServiceException('Write failed.');
+
+      await expectLater(
+        store.addActivity(
+          tripId: _trip,
+          stopId: 'rome',
+          start: DateTime(2026, 7, 12, 8),
+          title: 'Breakfast',
+        ),
+        throwsA(isA<DataServiceException>()),
+      );
+      await expectLater(
+        store.updateActivity(existingActivity.copyWith(title: 'Edited')),
+        throwsA(isA<DataServiceException>()),
+      );
+      await expectLater(
+        store.removeActivity(existingActivity.id),
+        throwsA(isA<DataServiceException>()),
+      );
+      await expectLater(
+        store.addLog(
+          tripId: _trip,
+          stopId: 'rome',
+          name: 'Pantheon',
+          type: PlaceType.activity,
+          rating: 5,
+          authorId: 'naz',
+        ),
+        throwsA(isA<DataServiceException>()),
+      );
+      await expectLater(
+        store.updateLog(
+          existingLog,
+          stopId: 'rome',
+          name: 'Edited',
+          type: PlaceType.food,
+          rating: 1,
+        ),
+        throwsA(isA<DataServiceException>()),
+      );
+      await expectLater(
+        store.removeLog(existingLog.id),
+        throwsA(isA<DataServiceException>()),
+      );
+
+      expect(store.logCountForTrips({_trip}), beforeLogs);
+      expect(store.logForPlace(_trip, 'rome-da-enzo')?.name, 'Da Enzo al 29');
+      expect(
+        store.activitiesFor(_trip, 'rome', DateTime(2026, 7, 12)).first.title,
+        existingActivity.title,
+      );
+    },
+  );
+
+  test('updateActivity trims title and clears blank optional fields', () async {
+    final store = await _boundStore();
+    final day = DateTime(2026, 7, 12);
+    final original = store.activitiesFor(_trip, 'rome', day).first;
+
+    await store.updateActivity(
+      original.copyWith(title: '  Morning tour  ', location: '   ', note: '  '),
+    );
+
+    final updated = store
+        .activitiesFor(_trip, 'rome', day)
+        .firstWhere((a) => a.id == original.id);
+    expect(updated.title, 'Morning tour');
+    expect(updated.location, isNull);
+    expect(updated.note, isNull);
   });
 }

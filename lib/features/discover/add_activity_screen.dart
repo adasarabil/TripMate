@@ -191,8 +191,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                               Icons.location_on_outlined,
                               size: 18,
                             ),
-                            onPressed: () =>
-                                _location.text = stop.hotelAddress,
+                            onPressed: () => _location.text = stop.hotelAddress,
                           ),
                   ),
                   textInputAction: TextInputAction.next,
@@ -209,7 +208,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 FilledButton(
-                  onPressed: () => _submit(days),
+                  onPressed: _saving ? null : () => _submit(days),
                   child: const Text('Add to Itinerary'),
                 ),
               ],

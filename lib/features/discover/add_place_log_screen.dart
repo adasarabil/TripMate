@@ -122,9 +122,7 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 DropdownButtonFormField<String>(
-                  key: ValueKey(
-                    'log-stop:${stops.map((s) => s.id).join(',')}',
-                  ),
+                  key: ValueKey('log-stop:${stops.map((s) => s.id).join(',')}'),
                   initialValue: stop?.id,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'City stop'),
@@ -195,7 +193,7 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 FilledButton(
-                  onPressed: _submit,
+                  onPressed: _saving ? null : _submit,
                   child: Text(_editing == null ? 'Save Log' : 'Save Changes'),
                 ),
               ],

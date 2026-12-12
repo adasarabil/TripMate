@@ -22,6 +22,7 @@ class NearbyScreen extends StatefulWidget {
 
 class _NearbyScreenState extends State<NearbyScreen> {
   PlaceType? _type;
+  String? _requestedCityKey;
 
   @override
   void initState() {
@@ -34,6 +35,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.args.tripId != widget.args.tripId ||
         oldWidget.args.stopId != widget.args.stopId) {
+      _requestedCityKey = null;
       _load();
     }
   }
@@ -45,7 +47,19 @@ class _NearbyScreenState extends State<NearbyScreen> {
       final trip = context.read<TripStore>().byId(args.tripId);
       final stop = findStop(trip, args.stopId);
       final store = context.read<PlacesStore>()..ensureTripLogs(args.tripId);
-      if (stop != null) store.loadNearby(stop.name);
+      if (stop != null) {
+        _requestedCityKey = NearbyPlace.normalizeCityKey(stop.name);
+        store.loadNearby(stop.name);
+      }
+    });
+  }
+
+  void _ensureNearbyLoaded(String cityName) {
+    final key = NearbyPlace.normalizeCityKey(cityName);
+    if (_requestedCityKey == key) return;
+    _requestedCityKey = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<PlacesStore>().loadNearby(cityName);
     });
   }
 
@@ -59,6 +73,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
         message: 'This city stop is no longer part of the trip.',
       );
     }
+    _ensureNearbyLoaded(stop.name);
     final store = context.watch<PlacesStore>();
     final error = store.nearbyError(stop.name);
     final places = store.nearbyForCity(stop.name, type: _type);
@@ -84,8 +99,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
           children: [
             if (!hasHotel)
               DiscoverEmptyState(
-                message:
-                    'Add a hotel to ${stop.name} to see places around it.',
+                message: 'Add a hotel to ${stop.name} to see places around it.',
                 actionLabel: 'Edit city stop',
                 onAction: () => Navigator.pushNamed<void>(
                   context,

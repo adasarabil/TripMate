@@ -229,9 +229,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => DemoSession()),
           ChangeNotifierProvider(create: (_) => TripStore()),
           ChangeNotifierProvider(create: (_) => GroupStore()),
-          ChangeNotifierProvider(
-            create: (_) => PlacesStore(service: service),
-          ),
+          ChangeNotifierProvider(create: (_) => PlacesStore(service: service)),
           ChangeNotifierProvider(create: (_) => ExpenseStore()),
         ],
         child: MaterialApp(
@@ -257,6 +255,117 @@ void main() {
     expect(find.text('Service is down.'), findsNothing);
     expect(find.text('Colosseum'), findsOneWidget);
   });
+
+  testWidgets('Nearby reloads when a city stop is renamed and given a hotel', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final trips = TripStore();
+    final stopId = trips.saveStop(
+      _trip,
+      name: 'Unknown City',
+      arrival: DateTime(2026, 7, 12),
+      departure: DateTime(2026, 7, 13),
+      hotelName: '',
+      hotelAddress: '',
+    )!;
+    final places = PlacesStore(service: FakePlacesService.seeded());
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => DemoSession()),
+          ChangeNotifierProvider.value(value: trips),
+          ChangeNotifierProvider(create: (_) => GroupStore()),
+          ChangeNotifierProvider.value(value: places),
+          ChangeNotifierProvider(create: (_) => ExpenseStore()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          navigatorKey: navigator,
+          initialRoute: AppRoute.home,
+          onGenerateRoute: AppRoute.generate,
+        ),
+      ),
+    );
+    navigator.currentState!.pushNamed<void>(
+      AppRoute.nearby,
+      arguments: CityStopArgs(_trip, stopId),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Add a hotel to Unknown City to see places around it.'),
+      findsOneWidget,
+    );
+
+    await _tap(tester, find.text('Edit city stop'));
+    await tester.enterText(find.byKey(const Key('stop-city')), 'Rome');
+    await tester.enterText(
+      find.byKey(const Key('stop-hotel-name')),
+      'Hotel Roma',
+    );
+    await _tap(tester, _filled('Save Stop'));
+
+    expect(find.text('Nearby · Rome'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Gelateria del Teatro'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Write failure shows SnackBar and keeps the place log form open',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final service = FakePlacesService.seeded()
+        ..writeError = const DataServiceException('Could not save right now.');
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => DemoSession()),
+            ChangeNotifierProvider(create: (_) => TripStore()),
+            ChangeNotifierProvider(create: (_) => GroupStore()),
+            ChangeNotifierProvider(
+              create: (_) => PlacesStore(service: service),
+            ),
+            ChangeNotifierProvider(create: (_) => ExpenseStore()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            navigatorKey: navigator,
+            initialRoute: AppRoute.home,
+            onGenerateRoute: AppRoute.generate,
+          ),
+        ),
+      );
+      navigator.currentState!.pushNamed<void>(
+        AppRoute.tripDetail,
+        arguments: _trip,
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Places'));
+      await _tap(tester, find.byTooltip('Add place log'));
+
+      await tester.enterText(find.byKey(const Key('log-name')), 'Pantheon');
+      await _tap(tester, find.byTooltip('4 stars'));
+      await _tap(tester, _filled('Save Log'));
+
+      expect(find.text('Add Place Log'), findsOneWidget);
+      expect(find.text('Could not save right now.'), findsOneWidget);
+
+      service.writeError = null;
+      await _tap(tester, _filled('Save Log'));
+      expect(find.text('Add Place Log'), findsNothing);
+      expect(find.text('Pantheon'), findsOneWidget);
+      expect(find.text('Place log saved.'), findsOneWidget);
+    },
+  );
 
   testWidgets('A missing stop shows a safe fallback', (tester) async {
     await _open(
