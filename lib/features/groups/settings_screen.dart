@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../app/demo_session.dart';
+import '../../data/settings_provider.dart';
 import '../../ui/app_theme.dart';
 
 const _themeLabels = {
@@ -13,8 +13,39 @@ const _themeLabels = {
 const _languageLabels = {'en': 'English', 'tr': 'Türkçe'};
 
 /// 22 · Settings, opened from the Profile gear.
-class SettingsScreen extends StatelessWidget {
+///
+/// Values come from [SettingsProvider] and are saved on the device.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Loads once; later calls return right away.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<SettingsProvider>().load();
+    });
+  }
+
+  /// Runs a save and shows a SnackBar if it fails. The provider has already
+  /// put the old value back by then.
+  Future<void> _save(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Could not save the setting.')),
+        );
+    }
+  }
 
   Future<T?> _pick<T>(
     BuildContext context, {
@@ -56,28 +87,26 @@ class SettingsScreen extends StatelessWidget {
   }
 
   Future<void> _chooseTheme(BuildContext context) async {
-    final session = context.read<DemoSession>();
+    final settings = context.read<SettingsProvider>();
     final mode = await _pick(
       context,
       title: 'Theme',
       options: _themeLabels,
-      selected: session.themeMode,
+      selected: settings.themeMode,
     );
-    if (mode != null) session.setThemeMode(mode);
+    if (mode != null) await _save(() => settings.setThemeMode(mode));
   }
 
   Future<void> _chooseLanguage(BuildContext context) async {
-    final session = context.read<DemoSession>();
+    final settings = context.read<SettingsProvider>();
     final code = await _pick(
       context,
       title: 'Language',
       options: _languageLabels,
-      selected: session.languageCode,
-      note:
-          'Your choice is saved on this device. In this demo, app text '
-          'stays in English.',
+      selected: settings.languageCode,
+      note: 'Your choice is saved on this device.',
     );
-    if (code != null) session.setLanguageCode(code);
+    if (code != null) await _save(() => settings.setLanguageCode(code));
   }
 
   void _about(BuildContext context, String title, String body) {
@@ -98,7 +127,7 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final session = context.watch<DemoSession>();
+    final settings = context.watch<SettingsProvider>();
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
@@ -110,22 +139,24 @@ class SettingsScreen extends StatelessWidget {
             _SettingsRow(
               icon: Icons.brightness_6_outlined,
               title: 'Theme',
-              value: _themeLabels[session.themeMode]!,
+              value: _themeLabels[settings.themeMode]!,
               onTap: () => _chooseTheme(context),
             ),
             _SettingsRow(
               icon: Icons.language,
               title: 'Language',
               value:
-                  _languageLabels[session.languageCode] ?? session.languageCode,
+                  _languageLabels[settings.languageCode] ??
+                  settings.languageCode,
               onTap: () => _chooseLanguage(context),
             ),
             _Divided(
               child: SwitchListTile(
                 secondary: const Icon(Icons.notifications_none),
                 title: const Text('Notifications'),
-                value: session.notificationsEnabled,
-                onChanged: context.read<DemoSession>().setNotificationsEnabled,
+                value: settings.notificationsEnabled,
+                onChanged: (enabled) =>
+                    _save(() => settings.setNotificationsEnabled(enabled)),
               ),
             ),
             const _SectionHeader('ABOUT'),
@@ -135,9 +166,10 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => _about(
                 context,
                 'Privacy Policy',
-                'This Step 2.2 demo keeps all trips, groups and settings in '
-                    'memory on this device. Nothing is sent to a server, and '
-                    'data resets when the app restarts.',
+                'Your account, trips, groups and expenses are stored in '
+                    'Cloud Firestore and shared only with the members of your '
+                    'groups. Theme, language, notification and currency '
+                    'settings are saved on this device with SharedPreferences.',
               ),
             ),
             _SettingsRow(
@@ -147,7 +179,7 @@ class SettingsScreen extends StatelessWidget {
                 context,
                 'Support',
                 'TripMate is built by CS310 Group 39 at Sabancı University. '
-                    'For help with the demo, contact a team member.',
+                    'For help with the app, contact a team member.',
               ),
             ),
           ],
