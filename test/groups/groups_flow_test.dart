@@ -10,7 +10,9 @@ import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/main.dart';
 import 'package:tripmate/models/user_preferences.dart';
 import 'package:tripmate/services/preferences_service.dart';
+import 'package:tripmate/services/service_exception.dart';
 
+import '../helpers/fake_group_service.dart';
 import '../helpers/fake_preferences_service.dart';
 
 Finder _filled(String label) => find.widgetWithText(FilledButton, label);
@@ -26,11 +28,14 @@ Future<void> _openGroups(
   WidgetTester tester, {
   Size size = const Size(390, 780),
   PreferencesService? preferencesService,
+  GroupStore? groupStore,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(TripMateApp(preferencesService: preferencesService));
+  await tester.pumpWidget(
+    TripMateApp(preferencesService: preferencesService, groupStore: groupStore),
+  );
   await _tap(tester, _filled('Log In'));
   await tester.enterText(
     find.byKey(const Key('auth-email')),
@@ -140,6 +145,27 @@ void main() {
     await _tap(tester, find.byType(BackButton));
     expect(find.text('Cappadocia Crew'), findsOneWidget);
     expect(find.text('3 members · 0 trips'), findsOneWidget);
+  });
+
+  testWidgets('group actions show a SnackBar when the service fails', (
+    tester,
+  ) async {
+    final service = FakeGroupService.seeded();
+    final store = GroupStore(service: service)..bindUser('ada');
+    addTearDown(store.dispose);
+    await _openGroups(tester, groupStore: store);
+    expect(find.text('Interrail Gang'), findsOneWidget);
+
+    service.error = const DataServiceException('Could not join the group.');
+    await _tap(tester, find.text('Join with invite code'));
+    await tester.enterText(find.byType(TextFormField), 'TRP-7M2Q');
+    await _tap(tester, _filled('Join Group'));
+    expect(find.text('Could not join the group.'), findsOneWidget);
+    expect(find.text('Got an invite code?'), findsOneWidget);
+
+    service.error = null;
+    await _tap(tester, _filled('Join Group'));
+    expect(find.widgetWithText(AppBar, 'Cappadocia Crew'), findsOneWidget);
   });
 
   testWidgets('Group Detail copies, shares, invites and removes', (
