@@ -73,9 +73,7 @@ class SettingsScreen extends StatelessWidget {
       title: 'Language',
       options: _languageLabels,
       selected: session.languageCode,
-      note:
-          'Your choice is saved on this device. In this demo, app text '
-          'stays in English.',
+      note: 'Your choice is saved on this device.',
     );
     if (code != null) session.setLanguageCode(code);
   }
@@ -135,9 +133,10 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => _about(
                 context,
                 'Privacy Policy',
-                'This Step 2.2 demo keeps all trips, groups and settings in '
-                    'memory on this device. Nothing is sent to a server, and '
-                    'data resets when the app restarts.',
+                'Your account, trips, groups and expenses are stored in '
+                    'Cloud Firestore and shared only with the members of your '
+                    'groups. Theme, language, notification and currency '
+                    'settings are saved on this device with SharedPreferences.',
               ),
             ),
             _SettingsRow(
@@ -147,7 +146,7 @@ class SettingsScreen extends StatelessWidget {
                 context,
                 'Support',
                 'TripMate is built by CS310 Group 39 at Sabancı University. '
-                    'For help with the demo, contact a team member.',
+                    'For help with the app, contact a team member.',
               ),
             ),
           ],

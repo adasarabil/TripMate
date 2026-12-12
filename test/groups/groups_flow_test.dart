@@ -264,7 +264,7 @@ void main() {
     expect(Theme.of(_ctx(tester)).brightness, Brightness.light);
 
     await _tap(tester, find.text('Language'));
-    expect(find.textContaining('stays in English'), findsOneWidget);
+    expect(find.text('Your choice is saved on this device.'), findsOneWidget);
     await _tap(tester, find.text('Türkçe'));
     expect(session.languageCode, 'tr');
     expect(find.text('Türkçe'), findsOneWidget);
@@ -274,10 +274,11 @@ void main() {
     expect(session.notificationsEnabled, isFalse);
 
     await _tap(tester, find.text('Privacy Policy'));
-    expect(find.textContaining('in memory on this device'), findsOneWidget);
+    expect(find.textContaining('Cloud Firestore'), findsOneWidget);
     await _tap(tester, find.text('Close'));
     await _tap(tester, find.text('Support'));
     expect(find.textContaining('Group 39'), findsOneWidget);
+    expect(find.textContaining('help with the app'), findsOneWidget);
     await _tap(tester, find.text('Close'));
 
     await _tap(tester, find.byType(BackButton));
