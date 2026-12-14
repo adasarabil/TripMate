@@ -1,6 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tripmate/data/demo_fixtures.dart';
-import 'package:tripmate/data/demo_models.dart' as demo;
 import 'package:tripmate/data/demo_seed_data.dart';
 import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/models/models.dart';
@@ -24,19 +22,6 @@ void main() {
       );
       expect(Settlement.fromJson(settlement.toJson()), settlement);
       expect(parseString('  ok  '), 'ok');
-    });
-
-    test('demo_models re-exports canonical model classes used by fixtures', () {
-      expect(demo.demoUsers['ada'], isA<AppUser>());
-      expect(DemoFixtures.groups, everyElement(isA<Group>()));
-      expect(DemoFixtures.trips, everyElement(isA<Trip>()));
-      for (final trip in DemoFixtures.trips) {
-        expect(trip.stops, everyElement(isA<CityStop>()));
-        expect(Trip.fromJson(trip.toJson()), trip);
-      }
-      for (final group in DemoFixtures.groups) {
-        expect(Group.fromJson(group.toJson()), group);
-      }
     });
 
     test(

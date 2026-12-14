@@ -1,23 +1,78 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/expense_store.dart';
+import '../data/places_store.dart';
 import '../data/trip_store.dart';
 import '../features/discover/step22_discover.dart' as discover;
 import '../features/expenses/step22_expenses.dart' as expenses;
 import '../features/trips/step22_trips.dart' as trips;
 import '../ui/app_theme.dart';
+import '../ui/async_state_view.dart';
 import 'step22_routes.dart';
 import 'trip_actions.dart';
 
-class TripDetailShell extends StatelessWidget {
+class TripDetailShell extends StatefulWidget {
   const TripDetailShell({super.key, required this.tripId});
 
   final String tripId;
 
   @override
+  State<TripDetailShell> createState() => _TripDetailShellState();
+}
+
+class _TripDetailShellState extends State<TripDetailShell> {
+  @override
+  void initState() {
+    super.initState();
+    _bindTrip();
+  }
+
+  @override
+  void didUpdateWidget(covariant TripDetailShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tripId != widget.tripId) {
+      _bindTrip();
+    }
+  }
+
+  void _bindTrip() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final tripId = widget.tripId;
+      context.read<TripStore>().bindTripTransport(tripId);
+      context.read<PlacesStore>()
+        ..bindTripActivities(tripId)
+        ..ensureTripLogs(tripId);
+      context.read<ExpenseStore>().bindTrip(tripId);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final trip = context.select((TripStore store) => store.byId(tripId));
+    final tripId = widget.tripId;
+    final tripState = context.select(
+      (TripStore store) => (
+        trip: store.byId(tripId),
+        isLoading: store.isLoading,
+        error: store.errorMessage,
+      ),
+    );
+    final trip = tripState.trip;
     if (trip == null) {
+      if (tripState.isLoading || tripState.error != null) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Trip')),
+          body: AsyncStateView(
+            isLoading: tripState.isLoading,
+            errorMessage: tripState.error,
+            isEmpty: true,
+            emptyMessage: 'This trip could not be found.',
+            onRetry: () => context.read<TripStore>().retryTrips(),
+            builder: (_) => const SizedBox.shrink(),
+          ),
+        );
+      }
       return const UnavailableScreen(message: 'This trip could not be found.');
     }
 

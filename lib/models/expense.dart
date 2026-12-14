@@ -143,6 +143,7 @@ class Expense {
     String? originalCurrencyCode,
     int? originalAmountMinor,
     double? exchangeRate,
+    bool clearForeign = false,
   }) {
     return Expense(
       id: id ?? this.id,
@@ -153,9 +154,13 @@ class Expense {
       sharesMinorById: sharesMinorById ?? this.sharesMinorById,
       splitType: splitType ?? this.splitType,
       createdAt: createdAt ?? this.createdAt,
-      originalCurrencyCode: originalCurrencyCode ?? this.originalCurrencyCode,
-      originalAmountMinor: originalAmountMinor ?? this.originalAmountMinor,
-      exchangeRate: exchangeRate ?? this.exchangeRate,
+      originalCurrencyCode: clearForeign
+          ? null
+          : originalCurrencyCode ?? this.originalCurrencyCode,
+      originalAmountMinor: clearForeign
+          ? null
+          : originalAmountMinor ?? this.originalAmountMinor,
+      exchangeRate: clearForeign ? null : exchangeRate ?? this.exchangeRate,
     );
   }
 

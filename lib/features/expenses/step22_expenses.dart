@@ -9,7 +9,7 @@ import 'settle_up_screen.dart';
 Widget expensesTripTab(String tripId) => ExpensesTab(tripId: tripId);
 
 Widget addExpenseScreen(ExpenseFormArgs args) =>
-    AddExpenseScreen(tripId: args.tripId);
+    AddExpenseScreen(tripId: args.tripId, expenseId: args.expenseId);
 
 Widget settleUpScreen(String tripId) => SettleUpScreen(tripId: tripId);
 

@@ -2,12 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
 import '../../data/places_store.dart' show PlacesStore;
 import '../../data/trip_store.dart';
-import '../../models/place_log.dart';
-import '../../models/place_type.dart';
+import '../../data/user_store.dart';
+import '../../models/models.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import 'discover_common.dart';
 
 class PlacesTab extends StatefulWidget {
@@ -22,6 +22,7 @@ class PlacesTab extends StatefulWidget {
 class _PlacesTabState extends State<PlacesTab> {
   String? _stopId;
   PlaceType? _type;
+  final Set<String> _requestedAuthors = {};
 
   @override
   void initState() {
@@ -38,6 +39,21 @@ class _PlacesTabState extends State<PlacesTab> {
   void _bind() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<PlacesStore>().ensureTripLogs(widget.tripId);
+    });
+  }
+
+  void _ensureAuthors(List<PlaceLog> logs) {
+    final userStore = context.read<UserStore>();
+    final missing = <String>[
+      for (final log in logs)
+        if (log.authorId.isNotEmpty &&
+            userStore.byId(log.authorId) == null &&
+            _requestedAuthors.add(log.authorId))
+          log.authorId,
+    ];
+    if (missing.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<UserStore>().ensureLoaded(missing);
     });
   }
 
@@ -99,6 +115,7 @@ class _PlacesTabState extends State<PlacesTab> {
     final store = context.watch<PlacesStore>();
     final error = store.logsError(trip.id);
     final logs = store.logsFor(trip.id, stop.id, type: _type);
+    _ensureAuthors(logs);
 
     return Scaffold(
       body: ListView(
@@ -139,28 +156,28 @@ class _PlacesTabState extends State<PlacesTab> {
             label: const Text('Nearby my hotel'),
           ),
           const SizedBox(height: AppSpacing.lg),
-          if (error != null)
-            DiscoverErrorState(
-              message: error,
-              onRetry: () => store.retryLogs(trip.id),
-            )
-          else if (store.isLogsLoading(trip.id))
-            const DiscoverLoadingState()
-          else if (logs.isEmpty)
-            DiscoverEmptyState(
-              message: _type == null
-                  ? 'No places logged in ${stop.name} yet. Add one with +.'
-                  : 'No ${_type!.label.toLowerCase()} places in '
-                        '${stop.name}.',
-            )
-          else
-            for (final log in logs)
-              _PlaceLogCard(
-                key: ValueKey(log.id),
-                log: log,
-                onEdit: () => _editLog(log),
-                onRemove: () => _removeLog(log),
-              ),
+          AsyncStateView(
+            isLoading: store.isLogsLoading(trip.id),
+            errorMessage: error,
+            isEmpty: logs.isEmpty,
+            emptyMessage: _type == null
+                ? 'No places logged in ${stop.name} yet. Add one with +.'
+                : 'No ${_type!.label.toLowerCase()} places in ${stop.name}.',
+            onRetry: () => store.retryLogs(trip.id),
+            builder: (_) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final log in logs)
+                  _PlaceLogCard(
+                    key: ValueKey(log.id),
+                    log: log,
+                    onEdit: () => _editLog(log),
+                    onRemove: () => _removeLog(log),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
       floatingActionButton: SizedBox.square(
@@ -194,7 +211,7 @@ class _PlaceLogCard extends StatelessWidget {
     final meta = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final author = demoUsers[log.authorId]?.displayName.split(' ').first;
+    final author = context.watch<UserStore>().firstNameOf(log.authorId);
     final note = log.note;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -225,7 +242,7 @@ class _PlaceLogCard extends StatelessWidget {
                         style: meta,
                       ),
                     ),
-                    if (author != null) Text('by $author', style: meta),
+                    Text('by $author', style: meta),
                     if (note != null)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.xs),

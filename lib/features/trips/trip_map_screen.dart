@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
+import '../../models/models.dart';
 import '../../data/places_store.dart';
 import '../../data/trip_store.dart' show TripStore;
 import '../../services/geocoding_service.dart';

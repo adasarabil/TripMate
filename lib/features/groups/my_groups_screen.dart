@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
 import '../../data/group_store.dart';
 import '../../data/trip_store.dart';
+import '../../models/models.dart';
+import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import 'groups_common.dart';
 
 /// 18 · My Groups, the Groups root tab.
@@ -56,22 +58,28 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
   Future<void> _leave(Group group) => _guard(() async {
     if (!await confirmLeaveGroup(context, group) || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    String message;
+    final colorScheme = Theme.of(context).colorScheme;
     try {
       await context.read<GroupStore>().leaveGroup(group.id);
-      message = 'You left ${group.name}.';
+      showAppSnackBarOn(
+        messenger,
+        'You left ${group.name}.',
+        colorScheme: colorScheme,
+      );
     } catch (error) {
-      message = groupErrorMessage(error, 'Could not leave the group.');
+      showAppSnackBarOn(
+        messenger,
+        groupErrorMessage(error, 'Could not leave the group.'),
+        isError: true,
+        colorScheme: colorScheme,
+      );
     }
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final groups = context.watch<GroupStore>().visibleGroups;
+    final groupStore = context.watch<GroupStore>();
+    final groups = groupStore.visibleGroups;
     final trips = context.watch<TripStore>().trips;
 
     return Scaffold(
@@ -85,26 +93,29 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
           88,
         ),
         children: [
-          if (groups.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-              child: Text(
+          AsyncStateView(
+            isLoading: groupStore.isLoading,
+            errorMessage: groupStore.errorMessage,
+            isEmpty: groups.isEmpty,
+            emptyMessage:
                 'You are not in any group yet. Create one or join with an '
                 'invite code.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+            onRetry: groupStore.retry,
+            builder: (_) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final group in groups)
+                  _GroupCard(
+                    key: ValueKey(group.id),
+                    group: group,
+                    tripCount: trips.where((t) => t.groupId == group.id).length,
+                    onOpen: () => _openDetail(group.id),
+                    onLeave: () => _leave(group),
+                  ),
+              ],
             ),
-          for (final group in groups)
-            _GroupCard(
-              key: ValueKey(group.id),
-              group: group,
-              tripCount: trips.where((t) => t.groupId == group.id).length,
-              onOpen: () => _openDetail(group.id),
-              onLeave: () => _leave(group),
-            ),
+          ),
           const SizedBox(height: AppSpacing.sm),
           OutlinedButton.icon(
             onPressed: _joinGroup,
@@ -216,21 +227,25 @@ class _CreateGroupSheetState extends State<CreateGroupSheet> {
   Future<void> _save() async {
     if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     try {
       final id = await context.read<GroupStore>().createGroup(_name.text);
+      showAppSnackBarOn(
+        messenger,
+        'Group created.',
+        colorScheme: colorScheme,
+      );
       if (mounted) Navigator.pop(context, id);
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              groupErrorMessage(error, 'Could not create the group.'),
-            ),
-          ),
-        );
+      showAppSnackBarOn(
+        messenger,
+        groupErrorMessage(error, 'Could not create the group.'),
+        isError: true,
+        colorScheme: colorScheme,
+      );
     }
   }
 
@@ -261,6 +276,7 @@ class _CreateGroupSheetState extends State<CreateGroupSheet> {
             const SizedBox(height: AppSpacing.lg),
             TextFormField(
               controller: _name,
+              enabled: !_saving,
               autofocus: true,
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
@@ -272,7 +288,22 @@ class _CreateGroupSheetState extends State<CreateGroupSheet> {
             const SizedBox(height: AppSpacing.lg),
             FilledButton(
               onPressed: _saving ? null : _save,
-              child: const Text('Create Group'),
+              child: _saving
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: theme.colorScheme.onPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        const Text('Creating...'),
+                      ],
+                    )
+                  : const Text('Create Group'),
             ),
           ],
         ),

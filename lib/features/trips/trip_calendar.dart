@@ -3,8 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../data/demo_models.dart';
-import '../../models/transport_option.dart';
+import '../../models/models.dart';
 import 'trip_format.dart';
 
 /// Builds an iCalendar (.ics, RFC 5545) file of a trip that phone and

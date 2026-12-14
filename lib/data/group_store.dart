@@ -6,9 +6,9 @@ import '../models/app_user.dart';
 import '../models/group.dart' show Group, InviteResult, JoinResult;
 import '../services/group_service.dart';
 import '../services/in_memory_group_service.dart';
+import '../services/in_memory_user_service.dart';
 import '../services/service_exception.dart';
-import '../services/user_service.dart' show normalizeUsernameLookup;
-import 'demo_seed_data.dart';
+import '../services/user_service.dart' show UserService, normalizeUsernameLookup;
 import 'user_store.dart';
 
 export '../models/group.dart' show InviteResult, JoinResult;
@@ -23,8 +23,15 @@ export '../models/group.dart' show InviteResult, JoinResult;
 /// groups and binds itself to [demoUserId], so the app and its tests keep
 /// working until the real service and signed-in user are passed in.
 class GroupStore extends ChangeNotifier {
-  GroupStore({GroupService? service, this._userStore})
-    : _service = service ?? InMemoryGroupService.seeded() {
+  GroupStore({
+    GroupService? service,
+    UserService? userService,
+    UserStore? userStore,
+  }) : _service = service ?? InMemoryGroupService.seeded(),
+       _userStore = userStore,
+       _userService =
+           userService ??
+           (userStore == null ? InMemoryUserService.seeded() : null) {
     if (service == null) bindUser(demoUserId);
   }
 
@@ -32,6 +39,7 @@ class GroupStore extends ChangeNotifier {
   static const demoUserId = 'ada';
 
   final GroupService _service;
+  final UserService? _userService;
   final UserStore? _userStore;
 
   StreamSubscription<List<Group>>? _subscription;
@@ -185,11 +193,7 @@ class GroupStore extends ChangeNotifier {
   Future<AppUser?> _findUser(String username) async {
     final users = _userStore;
     if (users != null) return users.findByUsername(username);
-    for (final raw in DemoSeedData.demoUsers) {
-      final user = AppUser.fromJson(raw);
-      if (user.usernameLower == username) return user;
-    }
-    return null;
+    return _userService?.findByUsername(username);
   }
 
   /// Puts the latest copy of a written group in the list right away, so the

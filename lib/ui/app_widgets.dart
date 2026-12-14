@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'app_theme.dart';
-
 abstract final class AppAssets {
   static const welcome = 'assets/images/welcome.png';
   static const joinGroup = 'assets/images/join_group.png';
@@ -53,27 +51,5 @@ class AppImage extends StatelessWidget {
       );
     }
     return local == null ? _fallback() : _localImage(local);
-  }
-}
-
-class PendingStep22Screen extends StatelessWidget {
-  const PendingStep22Screen(this.title, {super.key, this.embedded = false});
-
-  final String title;
-  final bool embedded;
-
-  @override
-  Widget build(BuildContext context) {
-    final message = Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.page),
-        child: Text('$title is in development.', textAlign: TextAlign.center),
-      ),
-    );
-    if (embedded) return message;
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: message,
-    );
   }
 }

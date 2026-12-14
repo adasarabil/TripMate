@@ -1,13 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../data/demo_models.dart' show demoUsers;
+import '../data/auth_provider.dart';
 import '../data/group_store.dart';
+import '../data/settings_provider.dart';
 import '../data/trip_store.dart';
 import '../models/models.dart';
 import '../ui/app_theme.dart';
 import '../ui/app_widgets.dart';
-import 'demo_session.dart';
+import '../ui/async_state_view.dart';
 import 'step22_routes.dart';
 import 'trip_actions.dart';
 
@@ -43,10 +44,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final userId = context.select(
-      (DemoSession session) => session.currentUserId,
-    );
-    final AppUser? user = demoUsers[userId];
+    final user = context.select((AuthProvider auth) => auth.currentUser);
     final firstName = user?.firstName;
     final store = context.watch<TripStore>();
     final groups = context.watch<GroupStore>();
@@ -58,6 +56,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     }
     final count = upcoming.length;
     final theme = Theme.of(context);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Trips'),
@@ -67,63 +66,74 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
             child: IconButton(
               tooltip: 'Open Profile',
               onPressed: () =>
-                  context.read<DemoSession>().selectTab(AppMainTab.profile),
+                  context.read<SettingsProvider>().selectTab(AppMainTab.profile),
               icon: CircleAvatar(
                 radius: 15,
                 backgroundColor: theme.colorScheme.surface,
                 foregroundColor: theme.colorScheme.onSurface,
-                child: Text(user?.initial ?? 'A'),
+                child: Text(user?.initial ?? '?'),
               ),
             ),
           ),
         ],
       ),
-      body: ListView(
-        key: const PageStorageKey('my-trips-list'),
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page,
-          AppSpacing.lg,
-          AppSpacing.page,
-          88,
-        ),
-        children: [
-          Text(
-            firstName == null ? 'Hi!' : 'Hi, $firstName!',
-            style: theme.textTheme.headlineSmall?.copyWith(fontSize: 21),
+      body: AsyncStateView(
+        isLoading: store.isLoading,
+        errorMessage: store.errorMessage,
+        isEmpty: store.trips.isEmpty,
+        emptyIcon: Icons.luggage_outlined,
+        emptyTitle: 'No trips yet',
+        emptyMessage: 'No trips yet. Tap + to create your first trip.',
+        emptyActionLabel: 'Create trip',
+        onEmptyAction: _createTrip,
+        onRetry: store.retryTrips,
+        builder: (context) => ListView(
+          key: const PageStorageKey('my-trips-list'),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.lg,
+            AppSpacing.page,
+            88,
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '$count upcoming ${count == 1 ? 'trip' : 'trips'}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          for (final trip in upcoming)
-            _TripCard(
-              key: ValueKey(trip.id),
-              trip: trip,
-              memberCount: groups.byId(trip.groupId)?.memberIds.length,
-              isPast: false,
-            ),
-          if (past.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.md),
+          children: [
             Text(
-              'PAST TRIPS',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w700,
+              firstName == null ? 'Hi!' : 'Hi, $firstName!',
+              style: theme.textTheme.headlineSmall?.copyWith(fontSize: 21),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              '$count upcoming ${count == 1 ? 'trip' : 'trips'}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            for (final trip in past)
+            const SizedBox(height: AppSpacing.lg),
+            for (final trip in upcoming)
               _TripCard(
                 key: ValueKey(trip.id),
                 trip: trip,
                 memberCount: groups.byId(trip.groupId)?.memberIds.length,
-                isPast: true,
+                isPast: false,
               ),
+            if (past.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'PAST TRIPS',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              for (final trip in past)
+                _TripCard(
+                  key: ValueKey(trip.id),
+                  trip: trip,
+                  memberCount: groups.byId(trip.groupId)?.memberIds.length,
+                  isPast: true,
+                ),
+            ],
           ],
-        ],
+        ),
       ),
       floatingActionButton: SizedBox.square(
         dimension: 48,

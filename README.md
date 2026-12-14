@@ -1,6 +1,6 @@
 # TripMate – Smart Travel Planner
 
-TripMate is a smart travel planner built with Flutter and Firebase for **CS310 Mobile Application Development** at Sabancı University. Users plan multi-city trips together in travel groups, compare transport options between cities, log shared expenses and see who owes whom, and discover food places and activities sorted by distance to their hotel.
+TripMate is a collaborative multi-city travel planner built with Flutter and Firebase for **CS310 Mobile Application Development** at Sabancı University. Users authenticate with email and password, create and join travel groups, plan multi-city routes with transport comparisons, log shared expenses with settle-up balances, and record food and activity places alongside nearby recommendations.
 
 ## Group 39
 
@@ -14,36 +14,46 @@ TripMate is a smart travel planner built with Flutter and Firebase for **CS310 M
 
 ## Core Features
 
-1. **User authentication** – sign up, log in and log out with email and password (Firebase Authentication).
-2. **Multi-city trip planning** – add several cities, set dates per city, reorder the route and build a day-by-day itinerary.
-3. **Transport between cities** – add bus, train or flight options for each leg with price and duration; the app highlights the cheapest option and the total route cost.
-4. **Travel groups** – create a group for a trip and invite friends by username or invite code.
-5. **Shared expenses and settle-up** – log who paid, how much and for whom; the app calculates who owes whom after the trip.
-6. **Food place logging** – log restaurants and cafés with a rating, a short note and a location.
-7. **Nearby recommendations** – food places and activities sorted by distance to the group's hotel.
-8. **Persistent storage** – trip, group and log data is saved to the cloud and synced between group members.
+1. **Email & password authentication** – sign up, log in, persistent sessions across restarts, and protected routes via Firebase Authentication.
+2. **Multi-city trip planning** – create trips, add, edit, reorder, and remove city stops, and manage day-by-day itineraries.
+3. **Transport options** – add bus, train, or flight options per route leg; highlights the cheapest option and computes total route cost.
+4. **Travel groups & invite codes** – create groups, join via unique `TRP-XXXX` invite codes, invite members by username, leave groups, and remove members (owner-only).
+5. **Shared expenses & settle-up** – add, edit, and delete expenses with equal (cent-accurate) or custom splits, live balances, and settle-up tracking.
+6. **Place logs & nearby catalog** – log and rate food and activity places with notes and locations, and browse city-keyed nearby recommendations from Cloud Firestore.
+7. **Persistent preferences** – theme mode, language, notifications, and default currency persisted with SharedPreferences (and default currency synced with the user profile in Firestore).
 
-### Optional Features (if time permits)
+## Tech Stack & Architecture
 
-- Live transport prices from an external API
-- Community feed with activities and food logs from other users in the same city
-- City events listing (concerts, festivals)
-- Map view of the route, hotel and recommended places
-- Weather forecast per city and trip reminders
+- **Framework:** Flutter (`>=3.50.0`), Dart (`^3.14.0`)
+- **Authentication:** Firebase Authentication (Email/Password)
+- **Cloud Database:** Cloud Firestore (`tripmate-310`, `eur3`) with per-user & per-group Security Rules (`firestore.rules`)
+- **Local Preferences:** SharedPreferences
+- **State Management:** Provider (`MultiProvider` with reactive `AuthProvider`, `SettingsProvider`, `UserStore`, `GroupStore`, `TripStore`, `PlacesStore`, and `ExpenseStore`)
 
-## Tech Stack
+### Project Structure
 
-- **Framework:** Flutter (Dart)
-- **State management:** Provider
-- **Authentication:** Firebase Authentication
-- **Database:** Cloud Firestore
-- **Location data:** Google Places API
+```text
+lib/
+├── app/         # AuthGate, AuthScreen, MainShell, MyTripsScreen, TripDetailShell, routing & guards
+├── models/      # Null-safe typed models with fromMap/toMap and fromJson/toJson serialization
+├── services/    # Firebase Auth, Cloud Firestore, and SharedPreferences service implementations
+├── data/        # Provider ChangeNotifier stores & reactive session/trip state management
+├── features/    # Domain screens (trips, discover, groups, expenses)
+└── ui/          # Shared theme, assets, AsyncStateView (loading/empty/error+retry), and SnackBar helpers
+```
+
+Screens never call Firebase or SharedPreferences directly; all backend operations are isolated in `lib/services/` and surfaced reactively through `lib/data/` providers.
 
 ## Getting Started
 
-### Step 2.2 Flutter UI demo
+### Prerequisites
 
-The mobile UI was developed with **Flutter 3.50.0 stable** and **Dart 3.14.0**. Install the [Flutter SDK](https://docs.flutter.dev/install), then start an Android emulator or iOS simulator.
+- **Flutter SDK:** `>=3.50.0` (`Dart ^3.14.0`) — see the [Flutter install guide](https://docs.flutter.dev/install).
+- An Android emulator, iOS simulator, or physical device.
+
+Firebase client configuration files (`lib/firebase_options.dart`, `android/app/google-services.json`, and `ios/Runner/GoogleService-Info.plist`) for project `tripmate-310` are included in the repository so the app runs out of the box after cloning.
+
+### Run Locally
 
 ```bash
 git clone https://github.com/adasarabil/TripMate.git
@@ -53,31 +63,12 @@ flutter devices
 flutter run -d <device-id>
 ```
 
-On Welcome, select **Log In**. Use `ada@example.com` and `tripmate123` to open My Trips as Ada. Both auth screens validate locally and start the same demo session. Trips and settings use in-memory demo data that resets when the app restarts. The Flutter UI demo runs offline once built.
-
-To try joining a group, open **Groups**, select **Join with invite code**, enter `TRP-7M2Q`, and tap **Join Group**. The app opens **Cappadocia Crew** and adds it to **My Groups**.
-
-To try shared expenses, open **Interrail Summer**, then **Expenses**. Tap **+**, enter an amount and choose **Equal** or **Custom**. Amounts are stored in cents, so an equal split never loses money: when €100.00 is split three ways, one member pays €33.34 and the screen says who pays the extra cent. In **Custom**, the shares must add up to the full amount before the expense can be saved. **Settle up** lists a short set of transfers that clear every balance; **Paid** marks a transfer as settled without changing the balances shown below it.
-
-Run `flutter analyze` and `flutter test` from the repo root to verify the app.
-
-### Step 3 Firebase and Google Places
-
-Firebase and Google Places setup applies to Step 3. Local configuration files (`google-services.json`, `GoogleService-Info.plist` and `lib/firebase_options.dart`) are listed in `.gitignore`. Each member generates them locally once the Firebase project is set up.
+### Verify Static Analysis & Tests
 
 ```bash
-dart pub global activate flutterfire_cli
-flutterfire configure
+flutter analyze
+flutter test
 ```
-
-The Google Places API key goes in an ignored local `.env` file.
-
-## Team Workflow
-
-- `main` always holds a working version of the app.
-- Each feature is developed on its own branch (e.g. `feature/expenses`) and merged through a pull request.
-- At least one other member reviews a pull request before it is merged.
-- Commit messages are short and describe what changed (e.g. `Add login form validation`).
 
 ## Course Information
 

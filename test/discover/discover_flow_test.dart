@@ -1,17 +1,21 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:tripmate/app/demo_session.dart';
 import 'package:tripmate/app/step22_routes.dart';
+import 'package:tripmate/data/auth_provider.dart';
 import 'package:tripmate/data/expense_store.dart';
 import 'package:tripmate/data/group_store.dart';
 import 'package:tripmate/data/places_store.dart';
+import 'package:tripmate/data/settings_provider.dart';
 import 'package:tripmate/data/trip_store.dart';
+import 'package:tripmate/data/user_store.dart';
 import 'package:tripmate/services/service_exception.dart';
 import 'package:tripmate/ui/app_theme.dart';
-import 'package:tripmate/ui/app_widgets.dart';
 
+import '../helpers/fake_auth_service.dart';
 import '../helpers/fake_places_service.dart';
+import '../helpers/fake_preferences_service.dart';
+import '../helpers/fake_user_service.dart';
 
 const _trip = 'interrail-summer';
 
@@ -32,12 +36,30 @@ Future<PlacesStore> _open(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  final places = PlacesStore(service: FakePlacesService.seeded());
+  final userService = FakeUserService.seeded();
+  final authService = FakeAuthService.seeded(
+    userService: userService,
+    initialUid: 'ada',
+  );
+  final userStore = UserStore(userService);
+  final settings = SettingsProvider(FakePreferencesService());
+  final auth = AuthProvider(
+    authService: authService,
+    userService: userService,
+    settingsProvider: settings,
+    userStore: userStore,
+  );
+  final places = PlacesStore(
+    service: FakePlacesService.seeded(),
+    userStore: userStore,
+  );
   final navigator = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => DemoSession()),
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: userStore),
+        ChangeNotifierProvider.value(value: auth),
         ChangeNotifierProvider(create: (_) => TripStore()),
         ChangeNotifierProvider(create: (_) => GroupStore()),
         ChangeNotifierProvider.value(value: places),
@@ -51,6 +73,7 @@ Future<PlacesStore> _open(
       ),
     ),
   );
+  await tester.pumpAndSettle();
   navigator.currentState!.pushNamed<void>(route, arguments: arguments);
   await tester.pumpAndSettle();
   return places;
@@ -220,16 +243,33 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
+    final userService = FakeUserService.seeded();
+    final authService = FakeAuthService.seeded(
+      userService: userService,
+      initialUid: 'ada',
+    );
+    final userStore = UserStore(userService);
+    final settings = SettingsProvider(FakePreferencesService());
+    final auth = AuthProvider(
+      authService: authService,
+      userService: userService,
+      settingsProvider: settings,
+      userStore: userStore,
+    );
     final service = FakePlacesService.seeded()
       ..readError = const DataServiceException('Service is down.');
     final navigator = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider(create: (_) => DemoSession()),
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: userStore),
+          ChangeNotifierProvider.value(value: auth),
           ChangeNotifierProvider(create: (_) => TripStore()),
           ChangeNotifierProvider(create: (_) => GroupStore()),
-          ChangeNotifierProvider(create: (_) => PlacesStore(service: service)),
+          ChangeNotifierProvider(
+            create: (_) => PlacesStore(service: service, userStore: userStore),
+          ),
           ChangeNotifierProvider(create: (_) => ExpenseStore()),
         ],
         child: MaterialApp(
@@ -240,6 +280,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
     navigator.currentState!.pushNamed<void>(
       AppRoute.tripDetail,
       arguments: _trip,
@@ -251,7 +292,7 @@ void main() {
     expect(find.text('Colosseum'), findsNothing);
 
     service.readError = null;
-    await _tap(tester, find.text('Try again'));
+    await _tap(tester, find.text('Retry'));
     expect(find.text('Service is down.'), findsNothing);
     expect(find.text('Colosseum'), findsOneWidget);
   });
@@ -263,6 +304,19 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
+    final userService = FakeUserService.seeded();
+    final authService = FakeAuthService.seeded(
+      userService: userService,
+      initialUid: 'ada',
+    );
+    final userStore = UserStore(userService);
+    final settings = SettingsProvider(FakePreferencesService());
+    final auth = AuthProvider(
+      authService: authService,
+      userService: userService,
+      settingsProvider: settings,
+      userStore: userStore,
+    );
     final trips = TripStore();
     await tester.pump(); // the sample trips arrive
     final stopId = (await trips.saveStop(
@@ -273,12 +327,17 @@ void main() {
       hotelName: '',
       hotelAddress: '',
     ))!;
-    final places = PlacesStore(service: FakePlacesService.seeded());
+    final places = PlacesStore(
+      service: FakePlacesService.seeded(),
+      userStore: userStore,
+    );
     final navigator = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider(create: (_) => DemoSession()),
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: userStore),
+          ChangeNotifierProvider.value(value: auth),
           ChangeNotifierProvider.value(value: trips),
           ChangeNotifierProvider(create: (_) => GroupStore()),
           ChangeNotifierProvider.value(value: places),
@@ -292,6 +351,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
     navigator.currentState!.pushNamed<void>(
       AppRoute.nearby,
       arguments: CityStopArgs(_trip, stopId),
@@ -323,17 +383,32 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
+      final userService = FakeUserService.seeded();
+      final authService = FakeAuthService.seeded(
+        userService: userService,
+        initialUid: 'ada',
+      );
+      final userStore = UserStore(userService);
+      final settings = SettingsProvider(FakePreferencesService());
+      final auth = AuthProvider(
+        authService: authService,
+        userService: userService,
+        settingsProvider: settings,
+        userStore: userStore,
+      );
       final service = FakePlacesService.seeded()
         ..writeError = const DataServiceException('Could not save right now.');
       final navigator = GlobalKey<NavigatorState>();
       await tester.pumpWidget(
         MultiProvider(
           providers: [
-            ChangeNotifierProvider(create: (_) => DemoSession()),
+            ChangeNotifierProvider.value(value: settings),
+            ChangeNotifierProvider.value(value: userStore),
+            ChangeNotifierProvider.value(value: auth),
             ChangeNotifierProvider(create: (_) => TripStore()),
             ChangeNotifierProvider(create: (_) => GroupStore()),
             ChangeNotifierProvider(
-              create: (_) => PlacesStore(service: service),
+              create: (_) => PlacesStore(service: service, userStore: userStore),
             ),
             ChangeNotifierProvider(create: (_) => ExpenseStore()),
           ],
@@ -345,6 +420,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
       navigator.currentState!.pushNamed<void>(
         AppRoute.tripDetail,
         arguments: _trip,
@@ -378,6 +454,5 @@ void main() {
       find.text('This city stop is no longer part of the trip.'),
       findsOneWidget,
     );
-    expect(find.byType(PendingStep22Screen), findsNothing);
   });
 }

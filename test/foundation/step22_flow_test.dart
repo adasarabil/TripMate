@@ -2,10 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:tripmate/app/demo_session.dart';
 import 'package:tripmate/app/step22_routes.dart';
-import 'package:tripmate/main.dart';
+import 'package:tripmate/data/expense_store.dart';
+import 'package:tripmate/data/places_store.dart';
+import 'package:tripmate/data/settings_provider.dart';
+import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/ui/app_widgets.dart';
+
+import '../helpers/test_app.dart';
 
 final _email = find.byKey(const Key('auth-email'));
 final _password = find.byKey(const Key('auth-password'));
@@ -31,7 +35,7 @@ Future<void> _enterLogin(
 }
 
 Future<void> _openTrips(WidgetTester tester) async {
-  await tester.pumpWidget(const TripMateApp());
+  await tester.pumpWidget(buildTestApp());
   await _tap(tester, _filled('Log In'));
   await _enterLogin(tester);
   await _tap(tester, _filled('Log In'));
@@ -41,7 +45,7 @@ void main() {
   testWidgets(
     'Welcome to Log In validates, reveals password, and opens My Trips',
     (tester) async {
-      await tester.pumpWidget(const TripMateApp());
+      await tester.pumpWidget(buildTestApp());
       final image = tester.widget<AppImage>(find.byType(AppImage));
       expect(image.asset, AppAssets.welcome);
       final welcome = tester.element(find.text('TripMate'));
@@ -89,10 +93,10 @@ void main() {
     },
   );
 
-  testWidgets('Sign Up shows field errors and starts the same demo session', (
+  testWidgets('Sign Up shows field errors and signs in as the new user', (
     tester,
   ) async {
-    await tester.pumpWidget(const TripMateApp());
+    await tester.pumpWidget(buildTestApp());
     await _tap(tester, find.widgetWithText(OutlinedButton, 'Sign Up'));
     final username = find.byKey(const Key('auth-username'));
     await tester.enterText(username, '  ');
@@ -104,18 +108,18 @@ void main() {
     expect(find.text('Enter a valid email address'), findsOneWidget);
     expect(find.text('Passwords do not match'), findsOneWidget);
 
-    await tester.enterText(username, 'ada_demo');
-    await tester.enterText(_email, 'ada@example.com');
+    await tester.enterText(username, 'AdaNew');
+    await tester.enterText(_email, 'newada@example.com');
     await tester.enterText(_confirmation, 'tripmate123');
     await _tap(tester, _filled('Create Account'));
-    expect(find.text('Hi, Ada!'), findsOneWidget);
+    expect(find.text('No trips yet'), findsOneWidget);
     expect(_navigator(tester).canPop(), isFalse);
   });
 
   testWidgets('switching auth forms keeps one back step to Welcome', (
     tester,
   ) async {
-    await tester.pumpWidget(const TripMateApp());
+    await tester.pumpWidget(buildTestApp());
     await _tap(tester, _filled('Log In'));
     for (var i = 0; i < 2; i++) {
       await _tap(tester, find.text("Don't have an account? Sign up"));
@@ -142,15 +146,16 @@ void main() {
     expect(_navigator(tester).canPop(), isFalse);
 
     final context = tester.element(find.byType(BottomNavigationBar));
-    final session = context.read<DemoSession>();
-    expect(session.currentTab, AppMainTab.profile);
-    session.setThemeMode(ThemeMode.dark);
+    final settings = context.read<SettingsProvider>();
+    expect(settings.currentTab, AppMainTab.profile);
+    await settings.setThemeMode(ThemeMode.dark);
     await tester.pumpAndSettle();
     expect(Theme.of(context).brightness, Brightness.dark);
-    AppRoute.logOut(context);
+    await AppRoute.logOut(context);
     await tester.pumpAndSettle();
-    expect(find.text('TripMate'), findsOneWidget);
-    expect(session.currentTab, AppMainTab.trips);
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Signed out.'), findsOneWidget);
+    expect(settings.currentTab, AppMainTab.trips);
     expect(_navigator(tester).canPop(), isFalse);
   });
 
@@ -267,7 +272,7 @@ void main() {
           expect(tester.testTextInput.isVisible, isTrue);
         }
 
-        await tester.pumpWidget(const TripMateApp());
+        await tester.pumpWidget(buildTestApp());
         final logIn = _filled('Log In');
         await _tap(tester, logIn);
         await tester.showKeyboard(_password);
@@ -279,8 +284,11 @@ void main() {
         final signUp = find.widgetWithText(OutlinedButton, 'Sign Up');
         await _tap(tester, signUp);
         for (final (field, value) in [
-          (find.byKey(const Key('auth-username')), 'ada_demo'),
-          (_email, 'ada@example.com'),
+          (
+            find.byKey(const Key('auth-username')),
+            'new_${size.width.toInt()}',
+          ),
+          (_email, 'new_${size.width.toInt()}@example.com'),
           (_password, 'tripmate123'),
           (_confirmation, 'tripmate123'),
         ]) {
@@ -293,6 +301,12 @@ void main() {
         await _tap(tester, submit);
         tester.view.resetViewInsets();
         await tester.pumpAndSettle();
+        expect(find.byType(FloatingActionButton), findsOneWidget);
+
+        await AppRoute.logOut(tester.element(find.byType(Scaffold).last));
+        await tester.pumpAndSettle();
+        await _enterLogin(tester);
+        await _tap(tester, _filled('Log In'));
 
         final fab = find.byType(FloatingActionButton);
         expect(fab, findsOneWidget);
@@ -310,4 +324,35 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'TripDetailShell binds transport, activities and expenses and Profile counts place logs',
+    (tester) async {
+      await _openTrips(tester);
+      await _tap(tester, find.text('Profile'));
+      // Place logs are bound automatically for loaded trips before opening any detail screen.
+      expect(find.text('6'), findsOneWidget);
+
+      await _tap(tester, find.text('Trips'));
+      await _tap(tester, find.text('Interrail Summer'));
+      final context = tester.element(find.text('Route'));
+      expect(
+        context.read<TripStore>().isTransportLoading('interrail-summer'),
+        isFalse,
+      );
+      expect(
+        context.read<PlacesStore>().isActivitiesLoading('interrail-summer'),
+        isFalse,
+      );
+      expect(
+        context.read<ExpenseStore>().isLoading('interrail-summer'),
+        isFalse,
+      );
+      expect(find.text('Bus · €19 · 3h 15m'), findsOneWidget);
+
+      await _tap(tester, find.text('Expenses'));
+      expect(find.text('€595.00'), findsOneWidget);
+      expect(find.text('Dinner in Rome'), findsOneWidget);
+    },
+  );
 }

@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:tripmate/app/demo_session.dart';
 import 'package:tripmate/data/expense_store.dart';
+import 'package:tripmate/data/settings_provider.dart';
 import 'package:tripmate/main.dart';
+import 'package:tripmate/services/service_exception.dart';
+
+import '../helpers/fake_expense_service.dart';
 
 Finder _filled(String label) => find.widgetWithText(FilledButton, label);
 
@@ -31,11 +34,16 @@ Future<void> _enter(WidgetTester tester, String key, String text) async {
 Future<void> _logIn(
   WidgetTester tester, {
   Size size = const Size(390, 780),
+  ExpenseStore? expenseStore,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(const TripMateApp());
+  await tester.pumpWidget(
+    expenseStore == null
+        ? const TripMateApp()
+        : TripMateApp(key: UniqueKey(), expenseStore: expenseStore),
+  );
   await _tap(tester, _filled('Log In'));
   await tester.enterText(
     find.byKey(const Key('auth-email')),
@@ -45,10 +53,24 @@ Future<void> _logIn(
   await _tap(tester, _filled('Log In'));
 }
 
-Future<void> _openExpenses(WidgetTester tester, {Size? size}) async {
-  await _logIn(tester, size: size ?? const Size(390, 780));
+Future<void> _openExpenses(
+  WidgetTester tester, {
+  Size? size,
+  ExpenseStore? expenseStore,
+}) async {
+  await _logIn(
+    tester,
+    size: size ?? const Size(390, 780),
+    expenseStore: expenseStore,
+  );
   await _tap(tester, find.text('Interrail Summer'));
   await _tap(tester, find.text('Expenses'));
+}
+
+ExpenseStore _boundStore(FakeExpenseService service) {
+  final store = ExpenseStore(service: service);
+  addTearDown(store.dispose);
+  return store..bindTrip('interrail-summer');
 }
 
 void main() {
@@ -102,6 +124,29 @@ void main() {
       context.read<ExpenseStore>().expensesFor('interrail-summer'),
       hasLength(5),
     );
+  });
+
+  testWidgets('editing an expense updates the card and trip total', (
+    tester,
+  ) async {
+    final service = FakeExpenseService.seeded();
+    addTearDown(service.dispose);
+    await _openExpenses(tester, expenseStore: _boundStore(service));
+
+    await _tap(tester, find.byTooltip('Edit Dinner in Rome'));
+    expect(find.text('Edit Expense'), findsOneWidget);
+    expect(find.text('Dinner in Rome'), findsOneWidget);
+
+    await _enter(tester, 'expense-description', 'Trastevere Dinner');
+    await _enter(tester, 'expense-amount', '150');
+    await _tap(tester, _filled('Save Changes'));
+    expect(find.text('Update expense?'), findsOneWidget);
+    await _tap(tester, _filled('Save'));
+
+    expect(find.text('Trastevere Dinner'), findsOneWidget);
+    expect(find.text('Dinner in Rome'), findsNothing);
+    expect(find.text('€150.00'), findsOneWidget);
+    expect(find.text('€625.00'), findsOneWidget);
   });
 
   testWidgets('cancel in the confirmation dialog saves nothing', (
@@ -162,6 +207,53 @@ void main() {
     expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
   });
 
+  testWidgets('expense edits and paid settlements survive an app restart', (
+    tester,
+  ) async {
+    final service = FakeExpenseService.seeded();
+    addTearDown(service.dispose);
+    await _openExpenses(tester, expenseStore: _boundStore(service));
+
+    await _tap(tester, find.byTooltip('Edit Dinner in Rome'));
+    await _enter(tester, 'expense-description', 'Rome Feast');
+    await _tap(tester, _filled('Save Changes'));
+    await _tap(tester, _filled('Save'));
+
+    await _tap(tester, _filled('Settle up'));
+    await _tap(tester, find.widgetWithText(OutlinedButton, 'Paid').first);
+    expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+
+    // Reopen app with a fresh store bound to the same backing service.
+    await _openExpenses(tester, expenseStore: _boundStore(service));
+    expect(find.text('Rome Feast'), findsOneWidget);
+    expect(find.text('Dinner in Rome'), findsNothing);
+    await _tap(tester, _filled('Settle up'));
+    expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+  });
+
+  testWidgets('a failed expense save shows an error and keeps the form open', (
+    tester,
+  ) async {
+    final service = FakeExpenseService.seeded();
+    addTearDown(service.dispose);
+    await _openExpenses(tester, expenseStore: _boundStore(service));
+    await _tapFab(tester, 'Add expense');
+    await _enter(tester, 'expense-description', 'Museum tickets');
+    await _enter(tester, 'expense-amount', '50');
+
+    service.writeError = const DataServiceException('Service is down.');
+    await _tap(tester, _filled('Save Expense'));
+    await _tap(tester, _filled('Save'));
+    expect(find.text('Service is down.'), findsOneWidget);
+    expect(find.text('Add Expense'), findsOneWidget);
+
+    service.writeError = null;
+    await _tap(tester, _filled('Save Expense'));
+    await _tap(tester, _filled('Save'));
+    expect(find.text('Add Expense'), findsNothing);
+    expect(find.text('Museum tickets'), findsOneWidget);
+  });
+
   testWidgets('profile changes the default currency and logs out', (
     tester,
   ) async {
@@ -174,8 +266,8 @@ void main() {
     await _tap(tester, find.byKey(const Key('profile-currency')));
     await _tap(tester, find.text('USD').last);
     final context = tester.element(find.text('Ada Derviş Sarabil'));
-    final session = context.read<DemoSession>();
-    expect(session.defaultCurrencyCode, 'USD');
+    final settings = context.read<SettingsProvider>();
+    expect(settings.defaultCurrencyCode, 'USD');
 
     await _tap(tester, find.byTooltip('Settings'));
     await tester.binding.handlePopRoute();
@@ -183,8 +275,11 @@ void main() {
     expect(find.text('Ada Derviş Sarabil'), findsOneWidget);
 
     await _tap(tester, find.widgetWithText(OutlinedButton, 'Log Out'));
-    expect(find.text('TripMate'), findsOneWidget);
-    expect(session.currentTab, AppMainTab.trips);
+    expect(find.text('Log out?'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilledButton, 'Log Out'));
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Signed out.'), findsOneWidget);
+    expect(settings.currentTab, AppMainTab.trips);
   });
 
   testWidgets('add expense form fits a small phone', (tester) async {

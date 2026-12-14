@@ -1,17 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../services/service_exception.dart';
+import '../../ui/app_feedback.dart';
 
 /// Message to show for a failed trip, stop or transport write.
-String tripErrorMessage(Object error) => error is DataServiceException
-    ? error.message
-    : 'Something went wrong. Please try again.';
+String tripErrorMessage(Object error) => appErrorMessage(error);
 
-/// Shows [error] in a SnackBar through [messenger], which callers read
-/// before their first `await` so it is still valid after the screen closes.
-void showTripError(ScaffoldMessengerState messenger, Object error) {
-  if (!messenger.mounted) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(tripErrorMessage(error))));
+/// Shows [error] in an error SnackBar through [messenger].
+void showTripError(
+  ScaffoldMessengerState messenger,
+  Object error, {
+  ColorScheme? colorScheme,
+}) {
+  showAppSnackBarOn(
+    messenger,
+    tripErrorMessage(error),
+    isError: true,
+    colorScheme: colorScheme,
+  );
+}
+
+/// Shows a confirmation SnackBar through [messenger].
+void showTripSuccess(
+  ScaffoldMessengerState messenger,
+  String message, {
+  ColorScheme? colorScheme,
+}) {
+  showAppSnackBarOn(messenger, message, colorScheme: colorScheme);
 }

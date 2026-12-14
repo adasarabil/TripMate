@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/activity.dart';
 import '../models/nearby_place.dart';
 import '../models/place_log.dart';
+import 'seed_service.dart';
 import 'service_exception.dart';
 
 /// Reads and writes Discover data: itinerary activities, place logs and the
@@ -47,9 +48,11 @@ abstract interface class PlacesService {
 
 /// [PlacesService] backed by Cloud Firestore.
 class FirestorePlacesService implements PlacesService {
-  FirestorePlacesService({this._firestore});
+  FirestorePlacesService({this._firestore, this._seedService});
 
   final FirebaseFirestore? _firestore;
+  final SeedService? _seedService;
+  var _catalogChecked = false;
 
   FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
 
@@ -139,9 +142,20 @@ class FirestorePlacesService implements PlacesService {
       _guard('Could not load nearby places.', () async {
         final normalizedKey = NearbyPlace.normalizeCityKey(cityKey);
         if (normalizedKey.isEmpty) return const [];
-        final snapshot = await _nearby
+        var snapshot = await _nearby
             .where('cityKey', isEqualTo: normalizedKey)
             .get();
+        if (snapshot.docs.isEmpty && !_catalogChecked && _seedService != null) {
+          _catalogChecked = true;
+          try {
+            await _seedService.ensureCatalogSeeded();
+            snapshot = await _nearby
+                .where('cityKey', isEqualTo: normalizedKey)
+                .get();
+          } catch (_) {
+            // Keep empty result if catalog seeding is not permitted.
+          }
+        }
         return [
           for (final doc in snapshot.docs)
             NearbyPlace.fromMap(doc.data(), id: doc.id),

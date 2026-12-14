@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
 import '../../data/trip_store.dart';
+import '../../models/models.dart';
+import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import 'trip_feedback.dart';
 import 'trip_format.dart';
 
@@ -16,9 +18,24 @@ class CityStopFormScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.read<TripStore>();
+    final store = context.watch<TripStore>();
     final trip = store.byId(args.tripId);
     final stopId = args.stopId;
+    if (trip == null && (store.isLoading || store.errorMessage != null)) {
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(stopId == null ? 'Add City Stop' : 'Edit City Stop'),
+        ),
+        body: AsyncStateView(
+          isLoading: store.isLoading,
+          errorMessage: store.errorMessage,
+          isEmpty: true,
+          emptyMessage: 'This city stop is no longer part of the trip.',
+          onRetry: store.retryTrips,
+          builder: (_) => const SizedBox.shrink(),
+        ),
+      );
+    }
     final stop = stopId == null ? null : store.stopById(args.tripId, stopId);
     if (trip == null || (stopId != null && stop == null)) {
       return const UnavailableScreen(
@@ -83,8 +100,9 @@ class _CityStopFormState extends State<_CityStopForm> {
     if (_saving) return;
     setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    _saving = true;
+    setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     final String? savedId;
     try {
       savedId = await context.read<TripStore>().saveStop(
@@ -97,22 +115,31 @@ class _CityStopFormState extends State<_CityStopForm> {
         hotelAddress: _hotelAddress.text,
       );
     } catch (error) {
-      _saving = false;
-      showTripError(messenger, error);
+      if (mounted) setState(() => _saving = false);
+      showTripError(messenger, error, colorScheme: colorScheme);
       return;
     }
     if (!mounted) return;
     if (savedId == null) {
-      _saving = false;
-      messenger.showSnackBar(
-        const SnackBar(content: Text('This stop is no longer available.')),
+      setState(() => _saving = false);
+      showAppSnackBarOn(
+        messenger,
+        'This stop is no longer available.',
+        isError: true,
+        colorScheme: colorScheme,
       );
       return;
     }
+    showTripSuccess(
+      messenger,
+      _isEdit ? 'Stop updated.' : 'Stop saved.',
+      colorScheme: colorScheme,
+    );
     Navigator.pop(context);
   }
 
   Future<void> _delete() async {
+    if (_saving) return;
     final stop = widget.stop;
     if (stop == null) return;
     final store = context.read<TripStore>();
@@ -127,14 +154,18 @@ class _CityStopFormState extends State<_CityStopForm> {
       return;
     }
     if (!mounted) return;
+    setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     try {
       await store.removeStop(widget.trip.id, stop.id);
     } catch (error) {
-      showTripError(messenger, error);
+      if (mounted) setState(() => _saving = false);
+      showTripError(messenger, error, colorScheme: colorScheme);
       return;
     }
     if (!mounted) return;
+    showTripSuccess(messenger, 'Stop deleted.', colorScheme: colorScheme);
     // If the editor was opened from the stop's itinerary, that page now
     // shows a deleted stop, so return all the way to the trip's route.
     Navigator.popUntil(
@@ -163,6 +194,7 @@ class _CityStopFormState extends State<_CityStopForm> {
               TextFormField(
                 key: const Key('stop-city'),
                 controller: _city,
+                enabled: !_saving,
                 textInputAction: TextInputAction.next,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'City'),
@@ -218,6 +250,7 @@ class _CityStopFormState extends State<_CityStopForm> {
               TextFormField(
                 key: const Key('stop-hotel-name'),
                 controller: _hotelName,
+                enabled: !_saving,
                 textInputAction: TextInputAction.next,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Hotel name'),
@@ -228,6 +261,7 @@ class _CityStopFormState extends State<_CityStopForm> {
               TextFormField(
                 key: const Key('stop-hotel-address'),
                 controller: _hotelAddress,
+                enabled: !_saving,
                 textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
                   labelText: 'Hotel address',
@@ -244,7 +278,25 @@ class _CityStopFormState extends State<_CityStopForm> {
                 style: hint,
               ),
               const SizedBox(height: AppSpacing.xl),
-              FilledButton(onPressed: _save, child: const Text('Save Stop')),
+              FilledButton(
+                onPressed: _saving ? null : _save,
+                child: _saving
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: theme.colorScheme.onPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          const Text('Saving...'),
+                        ],
+                      )
+                    : const Text('Save Stop'),
+              ),
               if (_isEdit) ...[
                 const SizedBox(height: AppSpacing.md),
                 OutlinedButton(
@@ -252,7 +304,7 @@ class _CityStopFormState extends State<_CityStopForm> {
                     foregroundColor: theme.colorScheme.error,
                     side: BorderSide(color: theme.colorScheme.error),
                   ),
-                  onPressed: _delete,
+                  onPressed: _saving ? null : _delete,
                   child: const Text('Delete Stop'),
                 ),
               ],

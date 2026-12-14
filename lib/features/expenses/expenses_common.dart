@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
-import '../../data/demo_models.dart';
+import '../../data/user_store.dart';
+import '../../ui/app_feedback.dart';
 import '../trips/trip_format.dart';
 
 /// Shared formatting and small widgets of the expense screens.
@@ -20,6 +22,15 @@ abstract final class ExpenseFormat {
     return money(minor, currencyCode);
   }
 
+  /// Plain editable input text for minor units, e.g. 12000 → "120", 12050 → "120.50".
+  static String editableAmount(int minor) {
+    final value = minor.abs();
+    final whole = value ~/ 100;
+    final cents = value % 100;
+    if (cents == 0) return '$whole';
+    return '$whole.${cents.toString().padLeft(2, '0')}';
+  }
+
   static String _grouped(int whole) {
     final digits = whole.toString();
     final buffer = StringBuffer();
@@ -31,15 +42,24 @@ abstract final class ExpenseFormat {
   }
 }
 
-/// "Naz" for a current or former member, or a readable fallback.
-String memberName(String userId) {
-  final user = demoUsers[userId];
-  if (user == null) return 'Former member';
-  return user.displayName.split(' ').first;
+/// First name for [userId] from [UserStore], or `'Former member'` if missing.
+String memberName(
+  BuildContext context,
+  String userId, {
+  bool listen = true,
+}) {
+  final store = listen
+      ? context.watch<UserStore>()
+      : context.read<UserStore>();
+  return store.firstNameOf(userId);
 }
 
-String memberInitial(String userId) {
-  final name = memberName(userId);
+String memberInitial(
+  BuildContext context,
+  String userId, {
+  bool listen = true,
+}) {
+  final name = memberName(context, userId, listen: listen);
   return name.isEmpty ? '?' : name.characters.first.toUpperCase();
 }
 
@@ -63,12 +83,38 @@ class MemberAvatar extends StatelessWidget {
         ),
         alignment: Alignment.center,
         child: Text(
-          memberInitial(userId),
+          memberInitial(context, userId),
           style: TextStyle(fontSize: radius * 0.85),
         ),
       ),
     );
   }
+}
+
+/// Message to show when an expense write fails.
+String expenseErrorMessage(Object error) => appErrorMessage(error);
+
+/// Shows [error] in an error SnackBar via a pre-captured [ScaffoldMessengerState].
+void showExpenseError(
+  ScaffoldMessengerState messenger,
+  Object error, {
+  ColorScheme? colorScheme,
+}) {
+  showAppSnackBarOn(
+    messenger,
+    expenseErrorMessage(error),
+    isError: true,
+    colorScheme: colorScheme,
+  );
+}
+
+/// Shows a confirmation SnackBar via a pre-captured [ScaffoldMessengerState].
+void showExpenseSuccess(
+  ScaffoldMessengerState messenger,
+  String message, {
+  ColorScheme? colorScheme,
+}) {
+  showAppSnackBarOn(messenger, message, colorScheme: colorScheme);
 }
 
 /// Small uppercase heading such as "EXPENSES" or "BALANCES".

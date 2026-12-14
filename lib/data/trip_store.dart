@@ -2,11 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../models/transport_option.dart';
+import '../models/models.dart';
 import '../services/in_memory_trip_service.dart';
 import '../services/service_exception.dart';
 import '../services/trip_service.dart';
-import 'demo_models.dart';
 
 export '../models/transport_option.dart';
 

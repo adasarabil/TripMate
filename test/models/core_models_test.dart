@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tripmate/data/demo_models.dart';
 import 'package:tripmate/models/models.dart';
 
 void main() {
@@ -305,13 +304,17 @@ void main() {
       expect(updated, isNot(original));
     });
 
-    test('demoUsers remain const-compatible AppUser instances', () {
-      final ada = demoUsers['ada'];
-      expect(ada, isA<AppUser>());
-      expect(ada?.firstName, 'Ada');
-      expect(ada?.initial, 'A');
-      expect(ada?.usernameLower, 'adasarabil');
-      expect(ada?.defaultCurrencyCode, 'EUR');
+    test('AppUser supports const construction with canonical helpers', () {
+      const ada = AppUser(
+        id: 'ada',
+        username: 'adasarabil',
+        displayName: 'Ada Derviş Sarabil',
+        email: 'ada@example.com',
+      );
+      expect(ada.firstName, 'Ada');
+      expect(ada.initial, 'A');
+      expect(ada.usernameLower, 'adasarabil');
+      expect(ada.defaultCurrencyCode, 'EUR');
     });
   });
 }

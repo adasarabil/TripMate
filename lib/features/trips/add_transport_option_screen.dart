@@ -2,10 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
 import '../../data/trip_store.dart' show TripStore;
-import '../../models/transport_option.dart';
+import '../../models/models.dart';
+import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import 'trip_feedback.dart';
 import 'trip_format.dart';
 
@@ -17,8 +18,21 @@ class AddTransportOptionScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.read<TripStore>();
+    final store = context.watch<TripStore>();
     final trip = store.byId(args.tripId);
+    if (trip == null && (store.isLoading || store.errorMessage != null)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Add Transport Option')),
+        body: AsyncStateView(
+          isLoading: store.isLoading,
+          errorMessage: store.errorMessage,
+          isEmpty: true,
+          emptyMessage: 'This leg is no longer part of the route.',
+          onRetry: store.retryTrips,
+          builder: (_) => const SizedBox.shrink(),
+        ),
+      );
+    }
     final leg = store.legFor(args.tripId, args.fromStopId, args.toStopId);
     if (trip == null || leg == null) {
       return const UnavailableScreen(
@@ -63,6 +77,7 @@ class _AddTransportFormState extends State<_AddTransportForm> {
   }
 
   Future<void> _pickTime() async {
+    if (_saving) return;
     final picked = await showTimePicker(
       context: context,
       initialTime: _departure ?? const TimeOfDay(hour: 9, minute: 0),
@@ -108,8 +123,9 @@ class _AddTransportFormState extends State<_AddTransportForm> {
     if (_saving) return;
     setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    _saving = true;
+    setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     final String? id;
     try {
       id = await context.read<TripStore>().addTransportOption(
@@ -123,20 +139,26 @@ class _AddTransportFormState extends State<_AddTransportForm> {
         departure: _departureDateTime(_departure!),
       );
     } catch (error) {
-      _saving = false;
-      showTripError(messenger, error);
+      if (mounted) setState(() => _saving = false);
+      showTripError(messenger, error, colorScheme: colorScheme);
       return;
     }
     if (!mounted) return;
     if (id == null) {
-      _saving = false;
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('This leg is no longer part of the route.'),
-        ),
+      setState(() => _saving = false);
+      showAppSnackBarOn(
+        messenger,
+        'This leg is no longer part of the route.',
+        isError: true,
+        colorScheme: colorScheme,
       );
       return;
     }
+    showTripSuccess(
+      messenger,
+      'Transport option added.',
+      colorScheme: colorScheme,
+    );
     Navigator.pop(context);
   }
 
@@ -172,16 +194,22 @@ class _AddTransportFormState extends State<_AddTransportForm> {
                 showSelectedIcon: false,
                 segments: [
                   for (final mode in TransportMode.values)
-                    ButtonSegment(value: mode, label: Text(mode.label)),
+                    ButtonSegment(
+                      value: mode,
+                      enabled: !_saving,
+                      label: Text(mode.label),
+                    ),
                 ],
                 selected: {_mode},
-                onSelectionChanged: (selection) =>
-                    setState(() => _mode = selection.first),
+                onSelectionChanged: _saving
+                    ? null
+                    : (selection) => setState(() => _mode = selection.first),
               ),
               const SizedBox(height: AppSpacing.lg),
               TextFormField(
                 key: const Key('transport-company'),
                 controller: _company,
+                enabled: !_saving,
                 textInputAction: TextInputAction.next,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Company / note'),
@@ -197,6 +225,7 @@ class _AddTransportFormState extends State<_AddTransportForm> {
                     child: TextFormField(
                       key: const Key('transport-price'),
                       controller: _price,
+                      enabled: !_saving,
                       textInputAction: TextInputAction.next,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -213,6 +242,7 @@ class _AddTransportFormState extends State<_AddTransportForm> {
                     child: TextFormField(
                       key: const Key('transport-duration'),
                       controller: _duration,
+                      enabled: !_saving,
                       textInputAction: TextInputAction.done,
                       decoration: const InputDecoration(
                         labelText: 'Duration',
@@ -239,7 +269,25 @@ class _AddTransportFormState extends State<_AddTransportForm> {
                     _departure == null ? 'Select a departure time' : null,
               ),
               const SizedBox(height: AppSpacing.xl),
-              FilledButton(onPressed: _save, child: const Text('Save Option')),
+              FilledButton(
+                onPressed: _saving ? null : _save,
+                child: _saving
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: theme.colorScheme.onPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          const Text('Saving...'),
+                        ],
+                      )
+                    : const Text('Save Option'),
+              ),
             ],
           ),
         ),

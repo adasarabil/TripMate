@@ -1,43 +1,112 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../app/demo_session.dart';
 import '../../app/step22_routes.dart';
+import '../../data/auth_provider.dart';
 import '../../data/expense_store.dart' show ExpenseStore;
 import '../../data/trip_store.dart';
-import '../../models/expense.dart';
+import '../../data/user_store.dart';
+import '../../models/models.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import '../trips/trip_format.dart';
 import 'expenses_common.dart';
 
 /// 12 · Trip Detail – Expenses tab body.
-class ExpensesTab extends StatelessWidget {
+class ExpensesTab extends StatefulWidget {
   const ExpensesTab({super.key, required this.tripId});
 
   final String tripId;
 
-  Future<void> _remove(BuildContext context, Expense expense) async {
+  @override
+  State<ExpensesTab> createState() => _ExpensesTabState();
+}
+
+class _ExpensesTabState extends State<ExpensesTab> {
+  final Set<String> _requestedUserIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(covariant ExpensesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tripId != widget.tripId) _bind();
+  }
+
+  void _bind() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<ExpenseStore>().bindTrip(widget.tripId);
+    });
+  }
+
+  void _ensureUsers(List<Expense> expenses) {
+    final userStore = context.read<UserStore>();
+    final missing = <String>[
+      for (final expense in expenses)
+        for (final id in [
+          expense.paidByUserId,
+          ...expense.sharesMinorById.keys,
+        ])
+          if (id.isNotEmpty &&
+              userStore.byId(id) == null &&
+              _requestedUserIds.add(id))
+            id,
+    ];
+    if (missing.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<UserStore>().ensureLoaded(missing);
+    });
+  }
+
+  Future<void> _remove(Expense expense) async {
+    final store = context.read<ExpenseStore>();
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     final confirmed = await confirmTripAction(
       context,
       title: 'Remove expense?',
       message: 'Remove “${expense.description}” from this trip?',
       confirmLabel: 'Remove',
     );
-    if (!confirmed || !context.mounted) return;
-    context.read<ExpenseStore>().removeExpense(expense.id);
+    if (!confirmed || !mounted) return;
+    try {
+      final removed = await store.removeExpense(expense.id);
+      if (removed) {
+        showExpenseSuccess(
+          messenger,
+          'Expense removed.',
+          colorScheme: colorScheme,
+        );
+      }
+    } catch (error) {
+      showExpenseError(messenger, error, colorScheme: colorScheme);
+    }
+  }
+
+  void _edit(Expense expense) {
+    Navigator.pushNamed<void>(
+      context,
+      AppRoute.addExpense,
+      arguments: ExpenseFormArgs(widget.tripId, expense.id),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final tripId = widget.tripId;
     final trip = context.select((TripStore store) => store.byId(tripId));
     if (trip == null) {
       return const Center(child: Text('This trip could not be found.'));
     }
-    final userId = context.select((DemoSession s) => s.currentUserId);
+    final userId = context.select((AuthProvider auth) => auth.currentUid ?? '');
     final store = context.watch<ExpenseStore>();
     final expenses = store.expensesFor(tripId);
+    _ensureUsers(expenses);
     final currency = trip.currencyCode;
-    final theme = Theme.of(context);
 
     return Scaffold(
       body: ListView(
@@ -64,28 +133,30 @@ class ExpensesTab extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           const ExpenseSectionLabel('EXPENSES'),
           const SizedBox(height: AppSpacing.sm),
-          if (expenses.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-              child: Text(
-                'No expenses yet. Add one with +.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            )
-          else
-            for (final expense in expenses)
-              Padding(
-                key: ValueKey(expense.id),
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: _ExpenseCard(
-                  expense: expense,
-                  currencyCode: currency,
-                  onRemove: () => _remove(context, expense),
-                ),
-              ),
+          AsyncStateView(
+            isLoading: store.isLoading(tripId),
+            errorMessage: store.errorMessage(tripId),
+            isEmpty: expenses.isEmpty,
+            emptyMessage: 'No expenses yet. Add one with +.',
+            onRetry: () => store.retry(tripId),
+            builder: (_) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final expense in expenses)
+                  Padding(
+                    key: ValueKey(expense.id),
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: _ExpenseCard(
+                      expense: expense,
+                      currencyCode: currency,
+                      onEdit: () => _edit(expense),
+                      onRemove: () => _remove(expense),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
       floatingActionButton: SizedBox.square(
@@ -96,7 +167,7 @@ class ExpensesTab extends StatelessWidget {
           onPressed: () => Navigator.pushNamed<void>(
             context,
             AppRoute.addExpense,
-            arguments: tripId,
+            arguments: ExpenseFormArgs(tripId),
           ),
           child: const Icon(Icons.add),
         ),
@@ -187,11 +258,13 @@ class _ExpenseCard extends StatelessWidget {
   const _ExpenseCard({
     required this.expense,
     required this.currencyCode,
+    required this.onEdit,
     required this.onRemove,
   });
 
   final Expense expense;
   final String currencyCode;
+  final VoidCallback onEdit;
   final VoidCallback onRemove;
 
   @override
@@ -223,7 +296,7 @@ class _ExpenseCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Paid by ${memberName(expense.paidByUserId)} · $split'
+                    'Paid by ${memberName(context, expense.paidByUserId)} · $split'
                     '${expense.isForeign ? ' · ${ExpenseFormat.money(expense.originalAmountMinor!, expense.originalCurrencyCode!)}' : ''}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -249,8 +322,19 @@ class _ExpenseCard extends StatelessWidget {
               ),
             ),
             IconButton(
+              tooltip: 'Edit ${expense.description}',
+              onPressed: onEdit,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              padding: const EdgeInsets.all(6),
+              icon: const Icon(Icons.edit_outlined, size: 17),
+            ),
+            IconButton(
               tooltip: 'Remove ${expense.description}',
               onPressed: onRemove,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              padding: const EdgeInsets.all(6),
               icon: const Icon(Icons.close, size: 16),
             ),
           ],

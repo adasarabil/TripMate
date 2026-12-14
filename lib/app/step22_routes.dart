@@ -1,19 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/auth_provider.dart';
+import '../data/expense_store.dart';
 import '../data/group_store.dart';
 import '../data/places_store.dart';
+import '../data/settings_provider.dart';
 import '../data/trip_store.dart';
+import '../data/user_store.dart';
 import '../features/discover/step22_discover.dart' as discover;
 import '../features/expenses/step22_expenses.dart' as expenses;
 import '../features/groups/step22_groups.dart' as groups;
 import '../features/trips/step22_trips.dart' as trips;
+import '../ui/app_feedback.dart';
 import '../ui/app_theme.dart';
+import 'auth_gate.dart';
 import 'auth_screen.dart';
-import 'demo_session.dart';
 import 'main_shell.dart';
 import 'trip_detail_shell.dart';
-import 'welcome_screen.dart';
 
 abstract final class AppRoute {
   static const welcome = '/';
@@ -37,6 +41,8 @@ abstract final class AppRoute {
   static const joinGroup = '/groups/join';
   static const settings = '/settings';
 
+  static const _publicRoutes = {welcome, logIn, signUp};
+
   static Route<dynamic> generate(RouteSettings route) {
     Widget build(BuildContext context) => _screenFor(context, route);
 
@@ -48,51 +54,110 @@ abstract final class AppRoute {
   }
 
   static void openHome(BuildContext context) {
-    context.read<DemoSession>().selectTab(AppMainTab.trips);
+    context.read<SettingsProvider>().selectTab(AppMainTab.trips);
     Navigator.pushNamedAndRemoveUntil<void>(context, home, (_) => false);
   }
 
-  static void logOut(BuildContext context) {
-    context.read<DemoSession>().selectTab(AppMainTab.trips);
-    Navigator.pushNamedAndRemoveUntil<void>(context, welcome, (_) => false);
+  /// Clears active Firestore store subscriptions before signing out so listeners
+  /// never emit permission errors, then sends the user back to the login screen.
+  static Future<void> logOut(BuildContext context) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final navigator = Navigator.of(context);
+    final auth = context.read<AuthProvider>();
+    final settings = context.read<SettingsProvider>();
+    final expenseStore = context.read<ExpenseStore>();
+    final placesStore = context.read<PlacesStore>();
+    final tripStore = context.read<TripStore>();
+    final groupStore = context.read<GroupStore>();
+    final userStore = context.read<UserStore>();
+
+    expenseStore.clear();
+    placesStore.clear();
+    tripStore.clear();
+    groupStore.clear();
+    userStore.clear();
+
+    await auth.signOut();
+    settings.selectTab(AppMainTab.trips);
+
+    if (navigator.mounted) {
+      navigator.pushNamedAndRemoveUntil<void>(logIn, (_) => false);
+    }
+    if (messenger != null && messenger.mounted) {
+      showAppSnackBarOn(messenger, 'Signed out.', colorScheme: colorScheme);
+    }
   }
 
   static Widget _screenFor(BuildContext context, RouteSettings route) {
-    bool hasTrip(String id) => context.read<TripStore>().byId(id) != null;
+    if (_publicRoutes.contains(route.name)) {
+      return switch ((route.name, route.arguments)) {
+        (welcome, null) => const AuthGate(),
+        (logIn, null) => const AuthScreen.logIn(),
+        (signUp, null) => const AuthScreen.signUp(),
+        _ => const UnavailableScreen(),
+      };
+    }
 
-    return switch ((route.name, route.arguments)) {
-      (welcome, null) => const WelcomeScreen(),
-      (logIn, null) => const AuthScreen.logIn(),
-      (signUp, null) => const AuthScreen.signUp(),
-      (home, null) => const MainShell(),
-      (createTrip, null) => trips.createTripScreen(),
-      (tripDetail, String id) => TripDetailShell(tripId: id),
-      (editCityStop, CityEditArgs args) when hasTrip(args.tripId) =>
-        trips.editCityStopScreen(args),
-      (itinerary, CityStopArgs args) when hasTrip(args.tripId) =>
-        discover.itineraryScreen(args),
-      (addActivity, ActivityArgs args) when hasTrip(args.tripId) =>
-        discover.addActivityScreen(args),
-      (transportOptions, LegArgs args) when hasTrip(args.tripId) =>
-        trips.transportOptionsScreen(args),
-      (addTransportOption, LegArgs args) when hasTrip(args.tripId) =>
-        trips.addTransportOptionScreen(args),
-      (addExpense, ExpenseFormArgs args) when hasTrip(args.tripId) =>
-        expenses.addExpenseScreen(args),
-      (addExpense, String id) when hasTrip(id) => expenses.addExpenseScreen(
-        ExpenseFormArgs(id),
+    return _ProtectedRouteGuard(
+      builder: (context) {
+        bool hasTrip(String id) => context.read<TripStore>().byId(id) != null;
+        bool canOpenGroup(String id) {
+          final store = context.read<GroupStore>();
+          return store.byId(id) != null ||
+              store.isLoading ||
+              store.errorMessage != null;
+        }
+
+        return switch ((route.name, route.arguments)) {
+          (home, null) => const MainShell(),
+          (createTrip, null) => trips.createTripScreen(),
+          (tripDetail, String id) => TripDetailShell(tripId: id),
+          (editCityStop, CityEditArgs args) when hasTrip(args.tripId) =>
+            trips.editCityStopScreen(args),
+          (itinerary, CityStopArgs args) when hasTrip(args.tripId) =>
+            discover.itineraryScreen(args),
+          (addActivity, ActivityArgs args) when hasTrip(args.tripId) =>
+            discover.addActivityScreen(args),
+          (transportOptions, LegArgs args) when hasTrip(args.tripId) =>
+            trips.transportOptionsScreen(args),
+          (addTransportOption, LegArgs args) when hasTrip(args.tripId) =>
+            trips.addTransportOptionScreen(args),
+          (addExpense, ExpenseFormArgs args) when hasTrip(args.tripId) =>
+            expenses.addExpenseScreen(args),
+          (addExpense, String id) when hasTrip(id) => expenses.addExpenseScreen(
+            ExpenseFormArgs(id),
+          ),
+          (settleUp, String id) when hasTrip(id) => expenses.settleUpScreen(id),
+          (addPlaceLog, PlaceFormArgs args) when hasTrip(args.tripId) =>
+            discover.addPlaceLogScreen(args),
+          (nearby, CityStopArgs args) when hasTrip(args.tripId) =>
+            discover.nearbyScreen(args),
+          (groupDetail, String id) when canOpenGroup(id) =>
+            groups.groupDetailScreen(id),
+          (joinGroup, null) => groups.joinGroupScreen(),
+          (settings, null) => groups.settingsScreen(),
+          _ => const UnavailableScreen(),
+        };
+      },
+    );
+  }
+}
+
+class _ProtectedRouteGuard extends StatelessWidget {
+  const _ProtectedRouteGuard({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = context.select((AuthProvider auth) => auth.status);
+    return switch (status) {
+      AuthStatus.initializing => const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
       ),
-      (settleUp, String id) when hasTrip(id) => expenses.settleUpScreen(id),
-      (addPlaceLog, PlaceFormArgs args) when hasTrip(args.tripId) =>
-        discover.addPlaceLogScreen(args),
-      (nearby, CityStopArgs args) when hasTrip(args.tripId) =>
-        discover.nearbyScreen(args),
-      (groupDetail, String id)
-          when context.read<GroupStore>().byId(id) != null =>
-        groups.groupDetailScreen(id),
-      (joinGroup, null) => groups.joinGroupScreen(),
-      (settings, null) => groups.settingsScreen(),
-      _ => const UnavailableScreen(),
+      AuthStatus.unauthenticated => const AuthScreen.logIn(),
+      AuthStatus.authenticated => builder(context),
     };
   }
 }

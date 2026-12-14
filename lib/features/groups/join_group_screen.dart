@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/group_store.dart';
+import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/app_widgets.dart';
 import 'groups_common.dart';
@@ -33,6 +34,8 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final store = context.read<GroupStore>();
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     setState(() => _joining = true);
     final JoinResult result;
     final String? groupId;
@@ -41,8 +44,16 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
     } catch (error) {
       if (mounted) {
         setState(() => _joining = false);
-        _showError(error);
       }
+      showAppSnackBarOn(
+        messenger,
+        groupErrorMessage(
+          error,
+          'Could not join the group. Please try again.',
+        ),
+        isError: true,
+        colorScheme: colorScheme,
+      );
       return;
     }
     if (!mounted) return;
@@ -56,21 +67,13 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
       case JoinResult.joined:
         _joined = true;
         final name = store.byId(groupId!)?.name ?? 'the group';
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text('You joined $name.')));
+        showAppSnackBarOn(
+          messenger,
+          'You joined $name.',
+          colorScheme: colorScheme,
+        );
         Navigator.pop(context, groupId);
     }
-  }
-
-  void _showError(Object error) {
-    final message = groupErrorMessage(
-      error,
-      'Could not join the group. Please try again.',
-    );
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -116,6 +119,7 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 TextFormField(
                   controller: _code,
+                  enabled: !_joining,
                   autocorrect: false,
                   textCapitalization: TextCapitalization.characters,
                   textInputAction: TextInputAction.done,
@@ -138,7 +142,22 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
                 const SizedBox(height: AppSpacing.lg),
                 FilledButton(
                   onPressed: _joining ? null : _join,
-                  child: const Text('Join Group'),
+                  child: _joining
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: theme.colorScheme.onPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            const Text('Joining...'),
+                          ],
+                        )
+                      : const Text('Join Group'),
                 ),
               ],
             ),

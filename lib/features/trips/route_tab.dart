@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
 import '../../data/trip_store.dart' show TripStore;
-import '../../models/transport_option.dart';
+import '../../models/models.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import 'trip_calendar.dart';
 import 'trip_feedback.dart';
 import 'trip_format.dart';
@@ -32,10 +32,11 @@ class RouteTab extends StatelessWidget {
     int newIndex,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     try {
       await context.read<TripStore>().moveStop(tripId, oldIndex, newIndex);
     } catch (error) {
-      showTripError(messenger, error);
+      showTripError(messenger, error, colorScheme: colorScheme);
     }
   }
 
@@ -72,9 +73,19 @@ class RouteTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.watch<TripStore>();
     final trip = store.byId(tripId);
-    if (trip == null) return const SizedBox.shrink();
+    if (trip == null) {
+      return AsyncStateView(
+        isLoading: store.isLoading,
+        errorMessage: store.errorMessage,
+        isEmpty: true,
+        emptyMessage: 'This trip could not be found.',
+        onRetry: store.retryTrips,
+        builder: (_) => const SizedBox.shrink(),
+      );
+    }
     final legs = store.legsOf(tripId);
     final summary = store.routeSummary(tripId);
+    final routeError = store.errorMessage ?? store.transportError(tripId);
 
     final addCity = Padding(
       padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -85,64 +96,91 @@ class RouteTab extends StatelessWidget {
       ),
     );
 
-    if (trip.stops.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.all(AppSpacing.page),
-        children: [
-          _RouteSummary(trip: trip, summary: summary),
-          const SizedBox(height: AppSpacing.xxl),
-          Icon(
-            Icons.alt_route,
-            size: 40,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'No cities yet',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          const Text(
-            'Add the first city of your route to start planning.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          addCity,
-        ],
-      );
-    }
+    return AsyncStateView(
+      isLoading: store.isLoading && trip.stops.isEmpty,
+      errorMessage: routeError,
+      isEmpty: false,
+      emptyMessage: '',
+      onRetry: () {
+        if (store.errorMessage != null) {
+          store.retryTrips();
+        } else {
+          store.retryTransport(tripId);
+        }
+      },
+      builder: (context) {
+        if (trip.stops.isEmpty) {
+          return ListView(
+            padding: const EdgeInsets.all(AppSpacing.page),
+            children: [
+              _RouteSummary(trip: trip, summary: summary),
+              const SizedBox(height: AppSpacing.xxl),
+              Icon(
+                Icons.alt_route,
+                size: 40,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'No cities yet',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              const Text(
+                'Add the first city of your route to start planning.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              addCity,
+            ],
+          );
+        }
 
-    return ReorderableListView.builder(
-      key: PageStorageKey('route-$tripId'),
-      buildDefaultDragHandles: false,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.page,
-        AppSpacing.lg,
-        AppSpacing.page,
-        AppSpacing.xxl,
-      ),
-      header: Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-        child: _RouteSummary(
-          trip: trip,
-          summary: summary,
-          onOpenMap: () => _openMap(context),
-          onExportCalendar: _exportCalendar,
-        ),
-      ),
-      footer: addCity,
-      itemCount: trip.stops.length,
-      onReorderItem: (oldIndex, newIndex) =>
-          _onReorder(context, oldIndex, newIndex),
-      itemBuilder: (context, index) {
-        final stop = trip.stops[index];
-        return _StopItem(
-          key: ValueKey(stop.id),
-          trip: trip,
-          stop: stop,
-          index: index,
-          leg: index < legs.length ? legs[index] : null,
+        final isLoadingTransport =
+            trip.stops.length >= 2 && store.isTransportLoading(tripId);
+        return ReorderableListView.builder(
+          key: PageStorageKey('route-$tripId'),
+          buildDefaultDragHandles: false,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.lg,
+            AppSpacing.page,
+            AppSpacing.xxl,
+          ),
+          header: Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (isLoadingTransport) ...[
+                  const LinearProgressIndicator(),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
+                _RouteSummary(
+                  trip: trip,
+                  summary: summary,
+                  onOpenMap: () => _openMap(context),
+                  onExportCalendar: _exportCalendar,
+                ),
+              ],
+            ),
+          ),
+          footer: addCity,
+          itemCount: trip.stops.length,
+          onReorderItem: (oldIndex, newIndex) =>
+              _onReorder(context, oldIndex, newIndex),
+          itemBuilder: (context, index) {
+            final stop = trip.stops[index];
+            return _StopItem(
+              key: ValueKey(stop.id),
+              trip: trip,
+              stop: stop,
+              index: index,
+              leg: index < legs.length ? legs[index] : null,
+            );
+          },
         );
       },
     );
@@ -270,6 +308,7 @@ class _StopItem extends StatelessWidget {
   Future<void> _remove(BuildContext context) async {
     final store = context.read<TripStore>();
     final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     if (await confirmTripAction(
       context,
       title: 'Remove city?',
@@ -279,9 +318,12 @@ class _StopItem extends StatelessWidget {
       confirmLabel: 'Remove',
     )) {
       try {
-        await store.removeStop(trip.id, stop.id);
+        final removed = await store.removeStop(trip.id, stop.id);
+        if (removed) {
+          showTripSuccess(messenger, 'Stop removed.', colorScheme: colorScheme);
+        }
       } catch (error) {
-        showTripError(messenger, error);
+        showTripError(messenger, error, colorScheme: colorScheme);
       }
     }
   }
