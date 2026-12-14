@@ -145,7 +145,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       message: 'Remove “${trip.title}”? It is also removed from My Trips.',
     );
     if (!confirmed || !mounted) return;
-    context.read<TripStore>().removeTrip(trip.id);
+    try {
+      await context.read<TripStore>().removeTrip(trip.id);
+    } catch (error) {
+      if (mounted) {
+        _snack(groupErrorMessage(error, 'Could not remove the trip.'));
+      }
+    }
   });
 
   Future<void> _leave(Group group) => _guard(() async {

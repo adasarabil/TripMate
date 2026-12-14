@@ -6,6 +6,7 @@ import '../../data/group_store.dart';
 import '../../data/trip_store.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/app_widgets.dart';
+import 'trip_feedback.dart';
 import 'trip_format.dart';
 
 /// 05 · Create Trip. Pops with the new trip ID after a confirmed submit.
@@ -121,14 +122,23 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
         return;
       }
 
-      final tripId = context.read<TripStore>().addTrip(
-        title: title,
-        groupId: _groupId!,
-        start: _start!,
-        end: _end!,
-        currencyCode: _currency,
-        coverAsset: _coverAsset,
-      );
+      final group = groups.byId(_groupId!)!;
+      final messenger = ScaffoldMessenger.of(context);
+      final String tripId;
+      try {
+        tripId = await context.read<TripStore>().addTrip(
+          title: title,
+          groupId: group.id,
+          memberIds: group.memberIds,
+          start: _start!,
+          end: _end!,
+          currencyCode: _currency,
+          coverAsset: _coverAsset,
+        );
+      } catch (error) {
+        showTripError(messenger, error);
+        return;
+      }
       if (mounted) Navigator.pop(context, tripId);
     } finally {
       _submitting = false;
@@ -144,7 +154,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final groups = context.watch<GroupStore>().visibleGroups;
-    final today = context.read<TripStore>().demoToday;
+    final today = context.read<TripStore>().today;
     final firstDate = DateTime(today.year - 1);
     final lastDate = DateTime(today.year + 5, 12, 31);
     final currencies = {...TripFormat.currencies, _currency}.toList();

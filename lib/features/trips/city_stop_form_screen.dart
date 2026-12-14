@@ -5,6 +5,7 @@ import '../../app/step22_routes.dart';
 import '../../data/demo_models.dart';
 import '../../data/trip_store.dart';
 import '../../ui/app_theme.dart';
+import 'trip_feedback.dart';
 import 'trip_format.dart';
 
 /// 07 · Add / Edit City Stop. A null stop ID means add mode.
@@ -78,23 +79,32 @@ class _CityStopFormState extends State<_CityStopForm> {
     return null;
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (_saving) return;
     setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
     if (!(_formKey.currentState?.validate() ?? false)) return;
     _saving = true;
-    final savedId = context.read<TripStore>().saveStop(
-      widget.trip.id,
-      stopId: widget.stop?.id,
-      name: _city.text,
-      arrival: _arrival!,
-      departure: _departure!,
-      hotelName: _hotelName.text,
-      hotelAddress: _hotelAddress.text,
-    );
+    final messenger = ScaffoldMessenger.of(context);
+    final String? savedId;
+    try {
+      savedId = await context.read<TripStore>().saveStop(
+        widget.trip.id,
+        stopId: widget.stop?.id,
+        name: _city.text,
+        arrival: _arrival!,
+        departure: _departure!,
+        hotelName: _hotelName.text,
+        hotelAddress: _hotelAddress.text,
+      );
+    } catch (error) {
+      _saving = false;
+      showTripError(messenger, error);
+      return;
+    }
+    if (!mounted) return;
     if (savedId == null) {
       _saving = false;
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('This stop is no longer available.')),
       );
       return;
@@ -116,7 +126,14 @@ class _CityStopFormState extends State<_CityStopForm> {
     )) {
       return;
     }
-    store.removeStop(widget.trip.id, stop.id);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await store.removeStop(widget.trip.id, stop.id);
+    } catch (error) {
+      showTripError(messenger, error);
+      return;
+    }
     if (!mounted) return;
     // If the editor was opened from the stop's itinerary, that page now
     // shows a deleted stop, so return all the way to the trip's route.
@@ -215,9 +232,7 @@ class _CityStopFormState extends State<_CityStopForm> {
                 decoration: const InputDecoration(
                   labelText: 'Hotel address',
                   suffixIcon: Tooltip(
-                    message:
-                        'Demo address. Real location search comes in '
-                        'Step 3.',
+                    message: 'Enter the hotel address for this stop.',
                     child: Icon(Icons.location_on_outlined, size: 18),
                   ),
                 ),

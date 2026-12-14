@@ -1,18 +1,132 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/transport_option.dart';
+import '../services/in_memory_trip_service.dart';
+import '../services/service_exception.dart';
+import '../services/trip_service.dart';
 import 'demo_fixtures.dart';
 import 'demo_models.dart';
 
 export '../models/transport_option.dart';
 
+/// Trips of the signed-in user with their city stops and transport options,
+/// kept in sync with a [TripService].
+///
+/// - [bindUser] listens to the trips the user is a member of.
+/// - [bindTripTransport] listens to the transport options of one trip.
+///
+/// Both bind methods return early when nothing changed and must be called
+/// from `initState` or a post-frame callback, never from `build`. Writes
+/// update the local lists right away (write-through), and the live listeners
+/// then keep every screen in sync. A failed write throws a
+/// [DataServiceException] and leaves the local lists as they were.
+///
+/// Without a [service] the store uses an in-memory copy of the sample trips,
+/// binds itself to [demoUserId] and listens to the transport options of
+/// every trip, so the app keeps working until the Firestore service and the
+/// signed-in user are passed in.
 class TripStore extends ChangeNotifier {
-  final List<Trip> _trips = List.of(DemoFixtures.trips);
-  final List<TransportOption> _options = List.of(_seedOptions);
-  var _idCounter = 0;
+  TripStore({TripService? service, DateTime Function()? now})
+    : _service = service ?? InMemoryTripService.seeded(),
+      _demoMode = service == null,
+      _now = now ?? (service == null ? _demoNow : DateTime.now) {
+    if (_demoMode) bindUser(demoUserId);
+  }
 
-  List<Trip> get trips => List.unmodifiable(_trips);
-  DateTime get demoToday => DemoFixtures.today;
+  /// User the in-memory sample data is shown for.
+  static const demoUserId = 'ada';
+
+  static DateTime _demoNow() => DemoFixtures.today;
+
+  final TripService _service;
+  final bool _demoMode;
+  final DateTime Function() _now;
+
+  StreamSubscription<List<Trip>>? _tripsSubscription;
+  String? _userId;
+  List<Trip> _trips = const [];
+  bool _isLoading = false;
+  String? _errorMessage;
+  final _transport = <String, _OptionsFeed>{};
+  var _disposed = false;
+
+  // ------------------------------------------------------------- State
+
+  /// ID of the user whose trips are listed, or null before [bindUser].
+  String? get currentUserId => _userId;
+
+  /// True until the first list of trips arrives after [bindUser].
+  bool get isLoading => _isLoading;
+
+  /// Message of the last failed trips load, or null.
+  String? get errorMessage => _errorMessage;
+
+  /// Trips of the current user, sorted by start day.
+  List<Trip> get trips => _trips;
+
+  /// Today's date without the time, used to split upcoming and past trips.
+  DateTime get today => _dateOnly(_now());
+
+  bool isTransportLoading(String tripId) =>
+      _transport[tripId]?.isLoading ?? true;
+
+  String? transportError(String tripId) => _transport[tripId]?.error;
+
+  // ----------------------------------------------------------- Binding
+
+  /// Listens to the trips of [uid]; null stops listening and forgets them.
+  /// Calling it again for the same user does nothing.
+  void bindUser(String? uid) {
+    if (uid == _userId) return;
+    if (uid == null) {
+      clear();
+      return;
+    }
+    _cancelAll();
+    _transport.clear();
+    _userId = uid;
+    _trips = const [];
+    _listenTrips(uid);
+    _notify();
+  }
+
+  /// Listens to the transport options of [tripId]. Calling it again for the
+  /// same trip does nothing.
+  void bindTripTransport(String tripId) {
+    if (_transport.containsKey(tripId)) return;
+    _transport[tripId] = _listenOptions(tripId);
+  }
+
+  /// Loads the trips again after an error.
+  void retryTrips() {
+    final uid = _userId;
+    if (uid == null) return;
+    _tripsSubscription?.cancel();
+    _listenTrips(uid);
+    _notify();
+  }
+
+  /// Loads the transport options of [tripId] again after an error.
+  void retryTransport(String tripId) {
+    _transport.remove(tripId)?.cancel();
+    bindTripTransport(tripId);
+    _notify();
+  }
+
+  /// Stops all listeners and forgets all data, for example after logout.
+  void clear() {
+    _cancelAll();
+    _transport.clear();
+    _userId = null;
+    _trips = const [];
+    _isLoading = false;
+    _errorMessage = null;
+    _notify();
+  }
+
+  // ------------------------------------------------------------- Trips
 
   Trip? byId(String id) {
     for (final trip in _trips) {
@@ -21,44 +135,55 @@ class TripStore extends ChangeNotifier {
     return null;
   }
 
-  void removeTrip(String id) {
-    final lengthBefore = _trips.length;
-    _trips.removeWhere((trip) => trip.id == id);
-    if (_trips.length != lengthBefore) {
-      _options.removeWhere((option) => option.tripId == id);
-      notifyListeners();
-    }
-  }
-
-  // ---------------------------------------------------------------- Trips
-
-  /// Adds a new trip without stops and returns its unique ID.
-  String addTrip({
+  /// Saves a new trip without stops and returns its ID. [memberIds] should
+  /// be the members of the trip's group; the current user is always added.
+  Future<String> addTrip({
     required String title,
     required String groupId,
     required DateTime start,
     required DateTime end,
     required String currencyCode,
+    List<String> memberIds = const [],
     String? coverAsset,
-  }) {
-    final id = _newId('trip', (id) => byId(id) != null);
-    _trips.add(
-      Trip(
-        id: id,
-        title: title.trim(),
-        groupId: groupId,
-        start: _dateOnly(start),
-        end: _dateOnly(end),
-        currencyCode: currencyCode,
-        stops: const [],
-        coverAsset: coverAsset,
-      ),
+  }) async {
+    final owner = _userId ?? '';
+    final members = {if (owner.isNotEmpty) owner, ...memberIds}.toList();
+    final draft = Trip(
+      id: '',
+      title: title.trim(),
+      groupId: groupId,
+      ownerId: owner,
+      memberIds: members,
+      start: _dateOnly(start),
+      end: _dateOnly(end),
+      currencyCode: currencyCode,
+      stops: const [],
+      coverAsset: coverAsset,
+      createdAt: _now().toUtc(),
     );
-    notifyListeners();
+    final id = await _service.createTrip(draft);
+    _putTrip(draft.copyWith(id: id));
     return id;
   }
 
-  // ---------------------------------------------------------------- Stops
+  /// Saves the edited [trip].
+  Future<void> updateTrip(Trip trip) async {
+    await _service.updateTrip(trip);
+    _putTrip(trip);
+  }
+
+  /// Deletes the trip with everything under it. Returns false if it is not
+  /// in the store.
+  Future<bool> removeTrip(String id) async {
+    if (byId(id) == null) return false;
+    await _service.deleteTrip(id);
+    _trips = List.unmodifiable(_trips.where((trip) => trip.id != id));
+    _transport.remove(id)?.cancel();
+    _notify();
+    return true;
+  }
+
+  // ------------------------------------------------------------- Stops
 
   CityStop? stopById(String tripId, String stopId) {
     final trip = byId(tripId);
@@ -71,7 +196,7 @@ class TripStore extends ChangeNotifier {
 
   /// Updates the stop with [stopId], or appends a new stop when [stopId] is
   /// null. Returns the saved stop ID, or null if the trip or stop is gone.
-  String? saveStop(
+  Future<String?> saveStop(
     String tripId, {
     String? stopId,
     required String name,
@@ -79,18 +204,12 @@ class TripStore extends ChangeNotifier {
     required DateTime departure,
     required String hotelName,
     required String hotelAddress,
-  }) {
-    final tripIndex = _tripIndex(tripId);
-    if (tripIndex < 0) return null;
-    final trip = _trips[tripIndex];
+  }) async {
+    final trip = byId(tripId);
+    if (trip == null) return null;
     final stops = List.of(trip.stops);
 
-    final id =
-        stopId ??
-        _newId(
-          'stop',
-          (id) => _trips.any((t) => t.stops.any((s) => s.id == id)),
-        );
+    final id = stopId ?? _service.generateId();
     final stop = CityStop(
       id: id,
       name: name.trim(),
@@ -106,48 +225,53 @@ class TripStore extends ChangeNotifier {
       if (index < 0) return null;
       stops[index] = stop;
     }
-    _trips[tripIndex] = _withStops(trip, stops);
-    notifyListeners();
+    await _service.saveStops(tripId, stops);
+    _putStops(tripId, stops);
     return id;
   }
 
   /// Removes a stop and every transport option that starts or ends there.
-  bool removeStop(String tripId, String stopId) {
-    final tripIndex = _tripIndex(tripId);
-    if (tripIndex < 0) return false;
-    final trip = _trips[tripIndex];
+  /// Returns false if the trip or stop is gone.
+  Future<bool> removeStop(String tripId, String stopId) async {
+    final trip = byId(tripId);
+    if (trip == null) return false;
     final stops = List.of(trip.stops);
     final lengthBefore = stops.length;
     stops.removeWhere((stop) => stop.id == stopId);
     if (stops.length == lengthBefore) return false;
 
-    _trips[tripIndex] = _withStops(trip, stops);
-    _options.removeWhere(
-      (option) =>
-          option.tripId == tripId &&
-          (option.fromStopId == stopId || option.toStopId == stopId),
+    await _service.removeStopAndTransports(tripId, stops, stopId);
+    _transport[tripId]?.drop(
+      (option) => option.fromStopId == stopId || option.toStopId == stopId,
     );
-    notifyListeners();
+    _putStops(tripId, stops);
     return true;
   }
 
   /// Moves the stop at [from] so it ends up at index [to] of the new order.
   /// Stop dates are kept as they are; the user edits them explicitly.
-  void moveStop(String tripId, int from, int to) {
-    final tripIndex = _tripIndex(tripId);
-    if (tripIndex < 0) return;
-    final trip = _trips[tripIndex];
+  ///
+  /// The new order shows right away so a dragged stop does not jump back;
+  /// if saving fails the old order returns and the error is rethrown.
+  Future<void> moveStop(String tripId, int from, int to) async {
+    final trip = byId(tripId);
+    if (trip == null) return;
     final stops = List.of(trip.stops);
     if (from < 0 || from >= stops.length || to < 0 || to >= stops.length) {
       return;
     }
     if (from == to) return;
     stops.insert(to, stops.removeAt(from));
-    _trips[tripIndex] = _withStops(trip, stops);
-    notifyListeners();
+    _putStops(tripId, stops);
+    try {
+      await _service.saveStops(tripId, stops);
+    } catch (_) {
+      if (byId(tripId) != null) _putStops(tripId, trip.stops);
+      rethrow;
+    }
   }
 
-  // ------------------------------------------------------------ Transport
+  // --------------------------------------------------------- Transport
 
   /// Options of one directed leg in the order they were added.
   List<TransportOption> optionsForLeg(
@@ -155,7 +279,8 @@ class TripStore extends ChangeNotifier {
     String fromStopId,
     String toStopId,
   ) => List.unmodifiable(
-    _options.where((option) => option.isFor(tripId, fromStopId, toStopId)),
+    _optionsOf(tripId)
+        .where((option) => option.isFor(tripId, fromStopId, toStopId)),
   );
 
   /// The lowest-priced option of the leg. Ties keep the earlier option.
@@ -165,7 +290,7 @@ class TripStore extends ChangeNotifier {
     String toStopId,
   ) {
     TransportOption? cheapest;
-    for (final option in _options) {
+    for (final option in _optionsOf(tripId)) {
       if (!option.isFor(tripId, fromStopId, toStopId)) continue;
       if (cheapest == null || option.priceMinor < cheapest.priceMinor) {
         cheapest = option;
@@ -222,8 +347,8 @@ class TripStore extends ChangeNotifier {
   }
 
   /// Saves a new option for an existing leg and returns its ID, or null when
-  /// the stops are no longer neighbours.
-  String? addTransportOption({
+  /// the stops are no longer neighbours or the values are not positive.
+  Future<String?> addTransportOption({
     required String tripId,
     required String fromStopId,
     required String toStopId,
@@ -232,130 +357,162 @@ class TripStore extends ChangeNotifier {
     required int priceMinor,
     required int durationMinutes,
     required DateTime departure,
-  }) {
+  }) async {
     if (legFor(tripId, fromStopId, toStopId) == null) return null;
     if (priceMinor <= 0 || durationMinutes <= 0) return null;
-    final id = _newId('option', (id) => _options.any((o) => o.id == id));
-    _options.add(
-      TransportOption(
-        id: id,
-        tripId: tripId,
-        fromStopId: fromStopId,
-        toStopId: toStopId,
-        mode: mode,
-        company: company.trim(),
-        priceMinor: priceMinor,
-        durationMinutes: durationMinutes,
-        departure: departure,
-      ),
+    bindTripTransport(tripId);
+    final draft = TransportOption(
+      id: '',
+      tripId: tripId,
+      fromStopId: fromStopId,
+      toStopId: toStopId,
+      mode: mode,
+      company: company.trim(),
+      priceMinor: priceMinor,
+      durationMinutes: durationMinutes,
+      departure: departure,
     );
-    notifyListeners();
+    final id = await _service.addTransportOption(draft);
+    _transport[tripId]?.put(draft.copyWith(id: id));
+    _notify();
     return id;
   }
 
-  bool removeTransportOption(String optionId) {
-    final lengthBefore = _options.length;
-    _options.removeWhere((option) => option.id == optionId);
-    if (_options.length == lengthBefore) return false;
-    notifyListeners();
+  /// Deletes the option. Returns false if it is not in the store.
+  Future<bool> removeTransportOption(String optionId) async {
+    TransportOption? option;
+    for (final feed in _transport.values) {
+      for (final item in feed.items ?? const <TransportOption>[]) {
+        if (item.id == optionId) option = item;
+      }
+    }
+    if (option == null) return false;
+    await _service.deleteTransportOption(option.tripId, optionId);
+    _transport[option.tripId]?.drop((o) => o.id == optionId);
+    _notify();
     return true;
   }
 
-  // -------------------------------------------------------------- Helpers
+  // ----------------------------------------------------------- Helpers
 
-  int _tripIndex(String tripId) => _trips.indexWhere((t) => t.id == tripId);
-
-  String _newId(String prefix, bool Function(String id) isTaken) {
-    String id;
-    do {
-      id = '$prefix-${++_idCounter}';
-    } while (isTaken(id));
-    return id;
+  void _listenTrips(String uid) {
+    _isLoading = true;
+    _errorMessage = null;
+    _tripsSubscription = _service
+        .watchTripsForUser(uid)
+        .listen(
+          (trips) {
+            _trips = List.unmodifiable(trips);
+            _isLoading = false;
+            _errorMessage = null;
+            if (_demoMode) {
+              for (final trip in trips) {
+                bindTripTransport(trip.id);
+              }
+            }
+            _notify();
+          },
+          onError: (Object error) {
+            _isLoading = false;
+            _errorMessage = _messageFor(error, 'Could not load trips.');
+            _notify();
+          },
+        );
   }
+
+  _OptionsFeed _listenOptions(String tripId) {
+    final feed = _OptionsFeed();
+    feed.subscription = _service
+        .watchTransportOptions(tripId)
+        .listen(
+          (items) {
+            feed.items = List.unmodifiable(items);
+            feed.error = null;
+            _notify();
+          },
+          onError: (Object error) {
+            feed.error = _messageFor(
+              error,
+              'Could not load transport options.',
+            );
+            _notify();
+          },
+        );
+    return feed;
+  }
+
+  List<TransportOption> _optionsOf(String tripId) =>
+      _transport[tripId]?.items ?? const [];
+
+  /// Adds [trip], or replaces the trip with the same ID, keeping the order.
+  void _putTrip(Trip trip) {
+    final list = List.of(_trips);
+    final index = list.indexWhere((t) => t.id == trip.id);
+    if (index == -1) {
+      list.add(trip);
+    } else {
+      list[index] = trip;
+    }
+    _trips = List.unmodifiable(sortTrips(list));
+    _notify();
+  }
+
+  void _putStops(String tripId, List<CityStop> stops) {
+    final trip = byId(tripId);
+    if (trip != null) _putTrip(trip.copyWith(stops: stops));
+  }
+
+  void _cancelAll() {
+    _tripsSubscription?.cancel();
+    _tripsSubscription = null;
+    for (final feed in _transport.values) {
+      feed.cancel();
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  static String _messageFor(Object error, String fallback) =>
+      error is DataServiceException ? error.message : fallback;
 
   static DateTime _dateOnly(DateTime date) =>
       DateTime(date.year, date.month, date.day);
 
-  static Trip _withStops(Trip trip, List<CityStop> stops) =>
-      trip.copyWith(stops: stops);
+  @override
+  void dispose() {
+    _disposed = true;
+    _cancelAll();
+    super.dispose();
+  }
+}
 
-  static final _seedOptions = <TransportOption>[
-    TransportOption(
-      id: 'rome-florence-bus',
-      tripId: 'interrail-summer',
-      fromStopId: 'rome',
-      toStopId: 'florence',
-      mode: TransportMode.bus,
-      company: 'FlixBus',
-      priceMinor: 1900,
-      durationMinutes: 195,
-      departure: DateTime(2026, 7, 14, 8, 30),
-    ),
-    TransportOption(
-      id: 'rome-florence-train',
-      tripId: 'interrail-summer',
-      fromStopId: 'rome',
-      toStopId: 'florence',
-      mode: TransportMode.train,
-      company: 'Italo',
-      priceMinor: 2900,
-      durationMinutes: 95,
-      departure: DateTime(2026, 7, 14, 9, 10),
-    ),
-    TransportOption(
-      id: 'rome-florence-flight',
-      tripId: 'interrail-summer',
-      fromStopId: 'rome',
-      toStopId: 'florence',
-      mode: TransportMode.flight,
-      company: 'ITA Airways',
-      priceMinor: 7400,
-      durationMinutes: 65,
-      departure: DateTime(2026, 7, 14, 11, 45),
-    ),
-    TransportOption(
-      id: 'florence-venice-train',
-      tripId: 'interrail-summer',
-      fromStopId: 'florence',
-      toStopId: 'venice',
-      mode: TransportMode.train,
-      company: 'Trenitalia Regionale',
-      priceMinor: 1200,
-      durationMinutes: 125,
-      departure: DateTime(2026, 7, 16, 10, 5),
-    ),
-    TransportOption(
-      id: 'florence-venice-bus',
-      tripId: 'interrail-summer',
-      fromStopId: 'florence',
-      toStopId: 'venice',
-      mode: TransportMode.bus,
-      company: 'FlixBus',
-      priceMinor: 1500,
-      durationMinutes: 180,
-      departure: DateTime(2026, 7, 16, 9, 0),
-    ),
-    TransportOption(
-      id: 'izmir-cesme-bus',
-      tripId: 'weekend-in-izmir',
-      fromStopId: 'izmir',
-      toStopId: 'cesme',
-      mode: TransportMode.bus,
-      company: 'Çeşme Seyahat',
-      priceMinor: 25000,
-      durationMinutes: 75,
-      departure: DateTime(2026, 10, 4, 10, 0),
-    ),
-    TransportOption(
-      id: 'sarajevo-mostar-train',
-      tripId: 'balkan-tour',
-      fromStopId: 'sarajevo',
-      toStopId: 'mostar',
-      mode: TransportMode.train,
-      company: 'ŽFBH',
-      priceMinor: 800,
-      durationMinutes: 125,
-      departure: DateTime(2026, 4, 12, 7, 15),
-    ),
-  ];
+/// Live transport options of one trip, null until the first list arrives.
+class _OptionsFeed {
+  List<TransportOption>? items;
+  String? error;
+  StreamSubscription<List<TransportOption>>? subscription;
+
+  bool get isLoading => items == null && error == null;
+
+  /// Adds [option], or replaces the option with the same ID.
+  void put(TransportOption option) {
+    final list = List.of(items ?? const <TransportOption>[]);
+    final index = list.indexWhere((o) => o.id == option.id);
+    if (index == -1) {
+      list.add(option);
+    } else {
+      list[index] = option;
+    }
+    items = List.unmodifiable(list);
+  }
+
+  void drop(bool Function(TransportOption) test) {
+    items = List.unmodifiable(
+      (items ?? const <TransportOption>[]).where((o) => !test(o)),
+    );
+  }
+
+  void cancel() => subscription?.cancel();
 }

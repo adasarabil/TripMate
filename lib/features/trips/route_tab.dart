@@ -6,6 +6,7 @@ import '../../data/demo_models.dart';
 import '../../data/trip_store.dart' show TripStore;
 import '../../models/transport_option.dart';
 import '../../ui/app_theme.dart';
+import 'trip_feedback.dart';
 import 'trip_format.dart';
 
 /// 06 · Trip Detail – Route. Body only; the shared shell owns the app bar.
@@ -21,8 +22,20 @@ class RouteTab extends StatelessWidget {
   );
 
   // onReorderItem already reports the final index of the moved stop.
-  void _onReorder(BuildContext context, int oldIndex, int newIndex) =>
-      context.read<TripStore>().moveStop(tripId, oldIndex, newIndex);
+  // The store shows the new order at once and puts the old one back if
+  // saving fails.
+  Future<void> _onReorder(
+    BuildContext context,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await context.read<TripStore>().moveStop(tripId, oldIndex, newIndex);
+    } catch (error) {
+      showTripError(messenger, error);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -187,6 +200,7 @@ class _StopItem extends StatelessWidget {
 
   Future<void> _remove(BuildContext context) async {
     final store = context.read<TripStore>();
+    final messenger = ScaffoldMessenger.of(context);
     if (await confirmTripAction(
       context,
       title: 'Remove city?',
@@ -195,7 +209,11 @@ class _StopItem extends StatelessWidget {
           'removed too.',
       confirmLabel: 'Remove',
     )) {
-      store.removeStop(trip.id, stop.id);
+      try {
+        await store.removeStop(trip.id, stop.id);
+      } catch (error) {
+        showTripError(messenger, error);
+      }
     }
   }
 

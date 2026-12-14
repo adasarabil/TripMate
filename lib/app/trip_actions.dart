@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/trip_store.dart';
+import '../features/trips/trip_feedback.dart';
 import '../models/models.dart';
 
 Future<bool> confirmTripRemoval(BuildContext context, Trip trip) async {
@@ -24,6 +25,11 @@ Future<bool> confirmTripRemoval(BuildContext context, Trip trip) async {
   );
   if (confirmed != true || !context.mounted) return false;
 
-  context.read<TripStore>().removeTrip(trip.id);
-  return true;
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    return await context.read<TripStore>().removeTrip(trip.id);
+  } catch (error) {
+    showTripError(messenger, error);
+    return false;
+  }
 }
