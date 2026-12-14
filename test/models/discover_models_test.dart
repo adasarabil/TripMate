@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripmate/data/demo_seed_data.dart';
 import 'package:tripmate/models/activity.dart';
+import 'package:tripmate/models/geo_distance.dart';
 import 'package:tripmate/models/nearby_place.dart';
 import 'package:tripmate/models/place_log.dart';
 import 'package:tripmate/models/place_type.dart';
@@ -331,6 +332,79 @@ void main() {
           .map(NearbyPlace.fromMap)
           .where((place) => place.cityKey == key);
       expect(places, isNotEmpty);
+    });
+  });
+
+  group('NearbyPlace location', () {
+    const located = NearbyPlace(
+      id: 'rome-pantheon',
+      cityKey: 'rome',
+      name: 'Pantheon',
+      type: PlaceType.activity,
+      distanceMeters: 999,
+      description: 'Roman temple with the open dome.',
+      latitude: 41.8986,
+      longitude: 12.4769,
+    );
+
+    test('haversine gives 0 for the same point', () {
+      expect(haversineMeters(41.9, 12.5, 41.9, 12.5), 0);
+    });
+
+    test('haversine matches known distances', () {
+      // One degree of latitude is about 111.2 km everywhere.
+      expect(haversineMeters(0, 0, 1, 0), closeTo(111195, 10));
+      // Colosseum to Trevi Fountain is about 1.4 km.
+      expect(
+        haversineMeters(41.8902, 12.4922, 41.9009, 12.4833),
+        closeTo(1400, 100),
+      );
+    });
+
+    test('haversine is the same in both directions', () {
+      expect(
+        haversineMeters(41.89, 12.49, 43.77, 11.25),
+        closeTo(haversineMeters(43.77, 11.25, 41.89, 12.49), 0.001),
+      );
+    });
+
+    test('distanceFrom measures from the given point', () {
+      // Colosseum to Pantheon is about 1.6 km.
+      expect(located.distanceFrom(41.8902, 12.4922), closeTo(1575, 50));
+    });
+
+    test('distanceFrom falls back to the stored distance without location', () {
+      final unlocated = located.copyWith(clearLocation: true);
+      expect(unlocated.hasLocation, isFalse);
+      expect(unlocated.distanceFrom(41.8902, 12.4922), 999);
+    });
+
+    test('coordinates survive a map round trip', () {
+      final map = located.toMap();
+      expect(map['latitude'], 41.8986);
+      expect(map['longitude'], 12.4769);
+      expect(NearbyPlace.fromMap(map), located);
+    });
+
+    test('a place without coordinates leaves them out of the map', () {
+      final map = located.copyWith(clearLocation: true).toMap();
+      expect(map.containsKey('latitude'), isFalse);
+      expect(map.containsKey('longitude'), isFalse);
+    });
+
+    test('invalid or half coordinates are dropped', () {
+      expect(
+        NearbyPlace.fromMap(const {'latitude': 95, 'longitude': 12}).hasLocation,
+        isFalse,
+      );
+      expect(NearbyPlace.fromMap(const {'latitude': 41.9}).hasLocation, isFalse);
+      expect(
+        NearbyPlace.fromMap(const {
+          'latitude': '41.9',
+          'longitude': '12.5',
+        }).hasLocation,
+        isTrue,
+      );
     });
   });
 }

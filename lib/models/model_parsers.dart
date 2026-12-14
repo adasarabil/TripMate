@@ -165,3 +165,17 @@ Map<String, dynamic> parseMap(dynamic value) {
   });
   return result;
 }
+
+/// A finite coordinate within ±[limit] degrees, otherwise null. Accepts
+/// numbers and numeric strings.
+double? parseCoordinate(dynamic value, double limit) {
+  final number = switch (value) {
+    num n => n.toDouble(),
+    String text => double.tryParse(text.trim()),
+    _ => null,
+  };
+  if (number == null || !number.isFinite || number.abs() > limit) {
+    return null;
+  }
+  return number;
+}

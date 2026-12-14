@@ -2,6 +2,7 @@ export 'activity.dart';
 export 'app_user.dart';
 export 'city_stop.dart';
 export 'expense.dart';
+export 'geo_distance.dart';
 export 'group.dart';
 export 'model_parsers.dart';
 export 'nearby_place.dart';

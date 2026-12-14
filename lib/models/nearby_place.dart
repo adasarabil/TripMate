@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'geo_distance.dart';
 import 'model_parsers.dart';
 import 'place_type.dart';
 
@@ -8,6 +9,10 @@ import 'place_type.dart';
 ///
 /// Catalog places are shared by every trip, so [tripId] and [stopId] may be
 /// null.
+///
+/// [latitude] and [longitude] are optional. When a place has them, its
+/// real distance from the hotel can be measured with [distanceFrom];
+/// otherwise the stored [distanceMeters] is used.
 @immutable
 class NearbyPlace {
   const NearbyPlace({
@@ -19,7 +24,9 @@ class NearbyPlace {
     required this.type,
     required this.distanceMeters,
     required this.description,
-  });
+    this.latitude,
+    this.longitude,
+  }) : assert((latitude == null) == (longitude == null));
 
   final String id;
 
@@ -33,6 +40,23 @@ class NearbyPlace {
   /// Distance from the hotel in meters, never negative.
   final int distanceMeters;
   final String description;
+  final double? latitude;
+  final double? longitude;
+
+  bool get hasLocation => latitude != null && longitude != null;
+
+  /// Meters from the point ([fromLatitude], [fromLongitude]) to this place,
+  /// rounded to whole meters. Falls back to [distanceMeters] when the place
+  /// has no coordinates.
+  int distanceFrom(double fromLatitude, double fromLongitude) {
+    if (!hasLocation) return distanceMeters;
+    return haversineMeters(
+      fromLatitude,
+      fromLongitude,
+      latitude!,
+      longitude!,
+    ).round();
+  }
 
   static const Map<String, String> _asciiLetters = {
     'İ': 'i',
@@ -71,6 +95,9 @@ class NearbyPlace {
   /// wrong-typed fields fall back to safe values instead of throwing.
   factory NearbyPlace.fromMap(Map<String, dynamic> map, {String? id}) {
     final distance = parseInt(map['distanceMeters']);
+    final latitude = parseCoordinate(map['latitude'], 90);
+    final longitude = parseCoordinate(map['longitude'], 180);
+    final located = latitude != null && longitude != null;
     return NearbyPlace(
       id: parseOptionalString(id) ?? parseString(map['id']),
       cityKey: normalizeCityKey(parseString(map['cityKey'])),
@@ -80,6 +107,8 @@ class NearbyPlace {
       type: PlaceType.fromString(map['type']),
       distanceMeters: distance < 0 ? 0 : distance,
       description: parseString(map['description']),
+      latitude: located ? latitude : null,
+      longitude: located ? longitude : null,
     );
   }
 
@@ -96,6 +125,8 @@ class NearbyPlace {
       'type': type.name,
       'distanceMeters': distanceMeters,
       'description': description,
+      if (hasLocation) 'latitude': latitude,
+      if (hasLocation) 'longitude': longitude,
     };
   }
 
@@ -110,6 +141,9 @@ class NearbyPlace {
     PlaceType? type,
     int? distanceMeters,
     String? description,
+    double? latitude,
+    double? longitude,
+    bool clearLocation = false,
     bool clearTripId = false,
     bool clearStopId = false,
   }) {
@@ -124,6 +158,8 @@ class NearbyPlace {
           ? this.distanceMeters
           : (distanceMeters < 0 ? 0 : distanceMeters),
       description: description ?? this.description,
+      latitude: clearLocation ? null : (latitude ?? this.latitude),
+      longitude: clearLocation ? null : (longitude ?? this.longitude),
     );
   }
 
@@ -138,7 +174,9 @@ class NearbyPlace {
             name == other.name &&
             type == other.type &&
             distanceMeters == other.distanceMeters &&
-            description == other.description;
+            description == other.description &&
+            latitude == other.latitude &&
+            longitude == other.longitude;
   }
 
   @override
@@ -151,5 +189,7 @@ class NearbyPlace {
     type,
     distanceMeters,
     description,
+    latitude,
+    longitude,
   );
 }
