@@ -55,7 +55,18 @@ void main() {
 
       expect(find.text('Place log saved.'), findsOneWidget);
       expect(find.text('Piazza Navona'), findsOneWidget);
-      expect(find.text('by Emre'), findsOneWidget);
+      // The sample data already has a log by Emre in Rome, so look at the
+      // new log's own card.
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Piazza Navona'),
+            matching: find.byType(Card),
+          ),
+          matching: find.text('by Emre'),
+        ),
+        findsOneWidget,
+      );
 
       final savedLog = placesStore
           .logsFor('interrail-summer', 'rome')
@@ -63,7 +74,10 @@ void main() {
       expect(savedLog.authorId, 'emre');
 
       final ctx = tester.element(find.text('Piazza Navona'));
-      expect(ctx.read<PlacesStore>().logCountForTrips({'interrail-summer'}), greaterThan(0));
+      expect(
+        ctx.read<PlacesStore>().logCountForTrips({'interrail-summer'}),
+        greaterThan(0),
+      );
       await AppRoute.logOut(ctx);
       await tester.pumpAndSettle();
 

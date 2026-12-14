@@ -379,7 +379,20 @@ void main() {
         }
 
         await _tap(tester, find.text('Interrail Summer'));
-        await _tap(tester, find.widgetWithText(OutlinedButton, 'Add city'));
+        // On a small screen the button is below the stops, built once the
+        // route list is scrolled.
+        final addCity = find.widgetWithText(OutlinedButton, 'Add city');
+        await tester.scrollUntilVisible(
+          addCity,
+          120,
+          scrollable: find
+              .descendant(
+                of: find.byType(ReorderableListView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await _tap(tester, addCity);
         await _tap(tester, _filled('Save Stop'));
         await expectReachable(
           find.byKey(const Key('stop-hotel-address')),
