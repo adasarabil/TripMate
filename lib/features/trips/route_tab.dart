@@ -10,6 +10,7 @@ import 'trip_calendar.dart';
 import 'trip_feedback.dart';
 import 'trip_format.dart';
 import 'trip_map_screen.dart';
+import 'trip_weather_screen.dart';
 
 /// 06 · Trip Detail – Route. Body only; the shared shell owns the app bar.
 class RouteTab extends StatelessWidget {
@@ -43,6 +44,11 @@ class RouteTab extends StatelessWidget {
   void _openMap(BuildContext context) => Navigator.push<void>(
     context,
     MaterialPageRoute(builder: (_) => TripMapScreen(tripId: tripId)),
+  );
+
+  void _openWeather(BuildContext context) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(builder: (_) => TripWeatherScreen(tripId: tripId)),
   );
 
   Future<void> _exportCalendar(BuildContext context) async {
@@ -162,6 +168,7 @@ class RouteTab extends StatelessWidget {
                   trip: trip,
                   summary: summary,
                   onOpenMap: () => _openMap(context),
+                  onOpenWeather: () => _openWeather(context),
                   onExportCalendar: _exportCalendar,
                 ),
               ],
@@ -192,6 +199,7 @@ class _RouteSummary extends StatelessWidget {
     required this.trip,
     required this.summary,
     this.onOpenMap,
+    this.onOpenWeather,
     this.onExportCalendar,
   });
 
@@ -200,6 +208,7 @@ class _RouteSummary extends StatelessWidget {
 
   /// Shown as icon buttons once the route has cities.
   final VoidCallback? onOpenMap;
+  final VoidCallback? onOpenWeather;
   final Future<void> Function(BuildContext buttonContext)? onExportCalendar;
 
   @override
@@ -245,6 +254,14 @@ class _RouteSummary extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     onPressed: open,
                     icon: const Icon(Icons.map_outlined),
+                  ),
+                if (onOpenWeather case final open?)
+                  IconButton(
+                    key: const Key('route-open-weather'),
+                    tooltip: 'Weather for each city',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: open,
+                    icon: const Icon(Icons.wb_sunny_outlined),
                   ),
                 if (onExportCalendar case final export?)
                   Builder(

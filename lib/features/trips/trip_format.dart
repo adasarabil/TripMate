@@ -37,6 +37,12 @@ abstract final class TripFormat {
   static String shortDate(DateTime date) =>
       '${date.day} ${_months[date.month - 1]}';
 
+  /// Mon 14 Jul
+  static String dayLabel(DateTime date) =>
+      '${_weekdays[date.weekday - 1]} ${shortDate(date)}';
+
+  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
   /// 14/07/2026 (day/month/year, as shown in the form fields).
   static String fieldDate(DateTime date) =>
       '${_two(date.day)}/${_two(date.month)}/${date.year}';

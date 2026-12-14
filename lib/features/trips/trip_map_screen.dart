@@ -13,9 +13,6 @@ import '../../services/geocoding_service.dart';
 import '../../services/service_lookup.dart';
 import '../../ui/app_theme.dart';
 
-/// Shared by every map screen so found places are cached for the session.
-final _defaultGeocoder = NominatimGeocodingService();
-
 /// Where map tiles come from. Tests provide [MapTileSource.none] so no
 /// network images are loaded.
 class MapTileSource {
@@ -48,7 +45,7 @@ class TripMapScreen extends StatefulWidget {
 class _TripMapScreenState extends State<TripMapScreen> {
   late final GeocodingService _geocoder = readServiceOr<GeocodingService>(
     context,
-    _defaultGeocoder,
+    defaultGeocodingService,
   );
 
   /// Locations found during this visit, by stop ID and by place log ID.

@@ -77,3 +77,7 @@ class NominatimGeocodingService implements GeocodingService {
     }
   }
 }
+
+/// Shared by every screen that looks up places, so answers are cached for
+/// the session and requests stay one per second across screens.
+final defaultGeocodingService = NominatimGeocodingService();
