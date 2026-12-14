@@ -85,6 +85,7 @@ void main() {
     await tester.enterText(_username, 'BrandNew');
     await _tap(tester, _filled('Create Account'));
     expect(find.text('My Trips'), findsOneWidget);
-    expect(find.text('Hi, BrandNew!'), findsOneWidget);
+    // A new account has no trips yet, so the list shows its empty state.
+    expect(find.text('No trips yet'), findsOneWidget);
   });
 }

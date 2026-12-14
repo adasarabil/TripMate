@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tripmate/data/expense_store.dart';
 import 'package:tripmate/data/settings_provider.dart';
 import 'package:tripmate/main.dart';
@@ -74,6 +75,10 @@ ExpenseStore _boundStore(FakeExpenseService service) {
 }
 
 void main() {
+  // TripMateApp() keeps settings in shared_preferences, which has no
+  // device storage in widget tests unless it is mocked.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('expenses tab shows totals derived from the store', (
     tester,
   ) async {

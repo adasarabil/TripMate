@@ -161,9 +161,11 @@ class _TransportOptionsScreenState extends State<TransportOptionsScreen> {
               isLoading: store.isTransportLoading(trip.id),
               errorMessage: store.transportError(trip.id),
               isEmpty: visible.isEmpty,
-              emptyMessage: options.isEmpty
+              // Built even when the list is not empty, so it must not
+              // assume a filter is selected.
+              emptyMessage: options.isEmpty || filter == null
                   ? 'No transport options yet. Add one with +.'
-                  : 'No ${filter!.label.toLowerCase()} options for this leg.',
+                  : 'No ${filter.label.toLowerCase()} options for this leg.',
               onRetry: () => store.retryTransport(trip.id),
               builder: (_) => Column(
                 mainAxisSize: MainAxisSize.min,
