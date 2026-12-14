@@ -9,4 +9,5 @@ export 'place_log.dart';
 export 'place_type.dart';
 export 'transport_option.dart';
 export 'trip.dart';
+export 'trip_poll.dart';
 export 'user_preferences.dart';
