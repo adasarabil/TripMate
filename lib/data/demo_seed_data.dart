@@ -520,8 +520,11 @@ abstract final class DemoSeedData {
     },
   ];
 
-  /// Catalog of places near each city's hotel. Queried by `cityKey` and
-  /// sorted by `distanceMeters` on the client.
+  /// Catalog of places near each city's hotel. Queried by `cityKey`.
+  ///
+  /// `latitude` / `longitude` are the place's approximate location, used to
+  /// measure the real distance from the hotel. `distanceMeters` is the
+  /// fallback when the hotel cannot be located.
   static const List<Map<String, dynamic>> nearbyPlaces = [
     // Rome
     {
@@ -532,6 +535,8 @@ abstract final class DemoSeedData {
       'name': 'Gelateria del Teatro',
       'type': 'food',
       'distanceMeters': 350,
+      'latitude': 41.9013,
+      'longitude': 12.4706,
       'description': 'Artisan gelato in a quiet alley.',
     },
     {
@@ -542,6 +547,8 @@ abstract final class DemoSeedData {
       'name': 'Trevi Fountain',
       'type': 'activity',
       'distanceMeters': 900,
+      'latitude': 41.9009,
+      'longitude': 12.4833,
       'description': 'Baroque fountain, best before 8 am.',
     },
     {
@@ -552,6 +559,8 @@ abstract final class DemoSeedData {
       'name': 'Colosseum',
       'type': 'activity',
       'distanceMeters': 1400,
+      'latitude': 41.8902,
+      'longitude': 12.4922,
       'description': 'Ancient amphitheatre with guided tours.',
     },
     {
@@ -562,6 +571,8 @@ abstract final class DemoSeedData {
       'name': 'Da Enzo al 29',
       'type': 'food',
       'distanceMeters': 2800,
+      'latitude': 41.8885,
+      'longitude': 12.4772,
       'description': 'Roman trattoria in Trastevere.',
     },
     {
@@ -572,6 +583,8 @@ abstract final class DemoSeedData {
       'name': 'Vatican Museums',
       'type': 'activity',
       'distanceMeters': 3100,
+      'latitude': 41.9065,
+      'longitude': 12.4536,
       'description': 'Sistine Chapel and papal collections.',
     },
     // Florence
@@ -583,6 +596,8 @@ abstract final class DemoSeedData {
       'name': 'Trattoria Mario',
       'type': 'food',
       'distanceMeters': 450,
+      'latitude': 43.7769,
+      'longitude': 11.2538,
       'description': 'Family-run lunch spot near the market.',
     },
     {
@@ -593,6 +608,8 @@ abstract final class DemoSeedData {
       'name': 'Duomo terrace',
       'type': 'activity',
       'distanceMeters': 750,
+      'latitude': 43.7731,
+      'longitude': 11.256,
       'description': 'Climb the dome for a view over the city.',
     },
     {
@@ -603,6 +620,8 @@ abstract final class DemoSeedData {
       'name': 'Uffizi Gallery',
       'type': 'activity',
       'distanceMeters': 1200,
+      'latitude': 43.7678,
+      'longitude': 11.2553,
       'description': 'Renaissance masterpieces by the Arno.',
     },
     // Venice
@@ -614,6 +633,8 @@ abstract final class DemoSeedData {
       'name': 'Cantina Do Mori',
       'type': 'food',
       'distanceMeters': 600,
+      'latitude': 45.4385,
+      'longitude': 12.3349,
       'description': 'Historic bacaro serving cicchetti.',
     },
     {
@@ -624,6 +645,8 @@ abstract final class DemoSeedData {
       'name': 'Grand Canal at sunset',
       'type': 'activity',
       'distanceMeters': 1100,
+      'latitude': 45.4316,
+      'longitude': 12.3283,
       'description': 'Watch the sunset from the Accademia bridge.',
     },
     // Izmir
@@ -635,6 +658,8 @@ abstract final class DemoSeedData {
       'name': 'Boyoz breakfast in Alsancak',
       'type': 'food',
       'distanceMeters': 600,
+      'latitude': 38.437,
+      'longitude': 27.143,
       'description': 'Flaky local pastry with a boiled egg and tea.',
     },
     {
@@ -645,6 +670,8 @@ abstract final class DemoSeedData {
       'name': 'Kemeraltı Bazaar',
       'type': 'activity',
       'distanceMeters': 800,
+      'latitude': 38.4189,
+      'longitude': 27.1287,
       'description': 'Historic market streets with crafts and street food.',
     },
     {
@@ -655,6 +682,8 @@ abstract final class DemoSeedData {
       'name': 'Kordon promenade',
       'type': 'activity',
       'distanceMeters': 1500,
+      'latitude': 38.4335,
+      'longitude': 27.1405,
       'description': 'Seafront walk, busiest at sunset.',
     },
     // Çeşme
@@ -666,6 +695,8 @@ abstract final class DemoSeedData {
       'name': 'Kumru by the harbour',
       'type': 'food',
       'distanceMeters': 300,
+      'latitude': 38.3236,
+      'longitude': 26.3036,
       'description': 'The local sausage-and-cheese sandwich.',
     },
     {
@@ -676,6 +707,8 @@ abstract final class DemoSeedData {
       'name': 'Çeşme Castle',
       'type': 'activity',
       'distanceMeters': 400,
+      'latitude': 38.3227,
+      'longitude': 26.3027,
       'description': 'Ottoman fortress above the marina.',
     },
     {
@@ -686,6 +719,8 @@ abstract final class DemoSeedData {
       'name': 'Alaçatı old town',
       'type': 'activity',
       'distanceMeters': 9000,
+      'latitude': 38.2814,
+      'longitude': 26.374,
       'description': 'Stone houses, windmills and boutique cafés.',
     },
     // Sarajevo
@@ -697,6 +732,8 @@ abstract final class DemoSeedData {
       'name': 'Baščaršija',
       'type': 'activity',
       'distanceMeters': 500,
+      'latitude': 43.8597,
+      'longitude': 18.4313,
       'description': 'The old bazaar and Sebilj fountain.',
     },
     {
@@ -707,6 +744,8 @@ abstract final class DemoSeedData {
       'name': 'Ćevapi in the old town',
       'type': 'food',
       'distanceMeters': 600,
+      'latitude': 43.8594,
+      'longitude': 18.43,
       'description': 'Grilled ćevapi in somun bread with onions.',
     },
     {
@@ -717,6 +756,8 @@ abstract final class DemoSeedData {
       'name': 'Latin Bridge',
       'type': 'activity',
       'distanceMeters': 900,
+      'latitude': 43.8577,
+      'longitude': 18.4289,
       'description': 'Ottoman bridge over the Miljacka.',
     },
     // Mostar
@@ -728,6 +769,8 @@ abstract final class DemoSeedData {
       'name': 'Stari Most',
       'type': 'activity',
       'distanceMeters': 300,
+      'latitude': 43.3373,
+      'longitude': 17.815,
       'description': 'The old bridge; divers jump in summer.',
     },
     {
@@ -738,6 +781,8 @@ abstract final class DemoSeedData {
       'name': 'Kujundžiluk bazaar',
       'type': 'activity',
       'distanceMeters': 350,
+      'latitude': 43.3378,
+      'longitude': 17.8156,
       'description': 'Cobbled lane of copper and craft shops.',
     },
     {
@@ -748,6 +793,8 @@ abstract final class DemoSeedData {
       'name': 'Dinner on the Neretva',
       'type': 'food',
       'distanceMeters': 500,
+      'latitude': 43.3368,
+      'longitude': 17.8144,
       'description': 'Riverside terraces with a view of the bridge.',
     },
     // Kotor
@@ -759,6 +806,8 @@ abstract final class DemoSeedData {
       'name': 'Kotor Old Town',
       'type': 'activity',
       'distanceMeters': 200,
+      'latitude': 42.4247,
+      'longitude': 18.7712,
       'description': 'Walled medieval town full of cats and churches.',
     },
     {
@@ -769,6 +818,8 @@ abstract final class DemoSeedData {
       'name': 'Seafood by the bay',
       'type': 'food',
       'distanceMeters': 400,
+      'latitude': 42.4253,
+      'longitude': 18.7695,
       'description': 'Fresh mussels and grilled fish on the waterfront.',
     },
     {
@@ -779,6 +830,8 @@ abstract final class DemoSeedData {
       'name': 'San Giovanni Fortress',
       'type': 'activity',
       'distanceMeters': 700,
+      'latitude': 42.4241,
+      'longitude': 18.774,
       'description': 'Steep climb with the best view of the bay.',
     },
     // Istanbul
@@ -790,6 +843,8 @@ abstract final class DemoSeedData {
       'name': 'Hagia Sophia',
       'type': 'activity',
       'distanceMeters': 1000,
+      'latitude': 41.0086,
+      'longitude': 28.9802,
       'description': 'Sixth-century landmark in Sultanahmet.',
     },
     {
@@ -800,6 +855,8 @@ abstract final class DemoSeedData {
       'name': 'Balık ekmek at Eminönü',
       'type': 'food',
       'distanceMeters': 1800,
+      'latitude': 41.0172,
+      'longitude': 28.9715,
       'description': 'Grilled fish sandwiches by the Golden Horn.',
     },
     {
@@ -810,6 +867,8 @@ abstract final class DemoSeedData {
       'name': 'Galata Tower',
       'type': 'activity',
       'distanceMeters': 2500,
+      'latitude': 41.0256,
+      'longitude': 28.9742,
       'description': 'Medieval tower with a 360° city view.',
     },
   ];

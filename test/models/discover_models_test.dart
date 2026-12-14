@@ -326,6 +326,29 @@ void main() {
       }
     });
 
+    test('every nearby place has a location in its own city', () {
+      for (final map in DemoSeedData.nearbyPlaces) {
+        final place = NearbyPlace.fromMap(map);
+        expect(place.hasLocation, isTrue, reason: place.id);
+        final sameCity = DemoSeedData.nearbyPlaces
+            .map(NearbyPlace.fromMap)
+            .where((other) => other.cityKey == place.cityKey);
+        for (final other in sameCity) {
+          // Places of one city are a short trip apart, never in another city.
+          expect(
+            haversineMeters(
+              place.latitude!,
+              place.longitude!,
+              other.latitude!,
+              other.longitude!,
+            ),
+            lessThan(15000),
+            reason: '${place.id} to ${other.id}',
+          );
+        }
+      }
+    });
+
     test('the Çeşme catalog is found by its normalized key', () {
       final key = NearbyPlace.normalizeCityKey('Çeşme');
       final places = DemoSeedData.nearbyPlaces
