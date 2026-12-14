@@ -183,6 +183,19 @@ void main() {
     expect(store.nearbyForCity('Nowhere'), isEmpty);
   });
 
+  test('nearby places are sorted by real distance from a point', () async {
+    final store = PlacesStore(service: FakePlacesService.seeded());
+    await store.loadNearby('Rome');
+
+    // Next to St. Peter's Square.
+    const hotel = (latitude: 41.9022, longitude: 12.4539);
+    final places = store.nearbyForCity('Rome', from: hotel);
+    expect(places.first.id, 'rome-vatican');
+    expect(places.last.id, 'rome-colosseum');
+    expect(PlacesStore.distanceOf(places.first, from: hotel), 479);
+    expect(PlacesStore.distanceOf(places.first), places.first.distanceMeters);
+  });
+
   test('a Turkish city name finds its normalized catalog key', () async {
     final service = FakePlacesService(
       nearby: const [

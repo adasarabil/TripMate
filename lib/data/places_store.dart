@@ -6,6 +6,7 @@ import '../models/activity.dart';
 import '../models/nearby_place.dart';
 import '../models/place_log.dart';
 import '../models/place_type.dart';
+import '../services/geocoding_service.dart' show GeoPoint;
 import '../services/in_memory_places_service.dart';
 import '../services/places_service.dart';
 import '../services/service_exception.dart';
@@ -313,15 +314,33 @@ class PlacesStore extends ChangeNotifier {
 
   /// Nearby places of [cityName], nearest first. Empty until [loadNearby]
   /// has finished.
-  List<NearbyPlace> nearbyForCity(String cityName, {PlaceType? type}) {
+  ///
+  /// With [from] (usually the hotel), places are sorted by their real
+  /// distance from that point, see [distanceOf]. Without it, the saved
+  /// `distanceMeters` is used.
+  List<NearbyPlace> nearbyForCity(
+    String cityName, {
+    PlaceType? type,
+    GeoPoint? from,
+  }) {
     final places =
         _nearby[NearbyPlace.normalizeCityKey(cityName)]?.places ??
         const <NearbyPlace>[];
+    final distances = {
+      for (final place in places) place.id: distanceOf(place, from: from),
+    };
     return places.where((place) => type == null || place.type == type).toList()
       ..sort((a, b) {
-        final byDistance = a.distanceMeters.compareTo(b.distanceMeters);
+        final byDistance = distances[a.id]!.compareTo(distances[b.id]!);
         return byDistance != 0 ? byDistance : a.id.compareTo(b.id);
       });
+  }
+
+  /// Meters from [from] to [place], or the saved distance when there is no
+  /// [from] point or the place has no coordinates.
+  static int distanceOf(NearbyPlace place, {GeoPoint? from}) {
+    if (from == null) return place.distanceMeters;
+    return place.distanceFrom(from.latitude, from.longitude);
   }
 
   // Listening

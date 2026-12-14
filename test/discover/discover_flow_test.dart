@@ -9,6 +9,7 @@ import 'package:tripmate/data/places_store.dart';
 import 'package:tripmate/data/settings_provider.dart';
 import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/data/user_store.dart';
+import 'package:tripmate/services/geocoding_service.dart';
 import 'package:tripmate/services/service_exception.dart';
 import 'package:tripmate/ui/app_theme.dart';
 
@@ -18,6 +19,21 @@ import '../helpers/fake_preferences_service.dart';
 import '../helpers/fake_user_service.dart';
 
 const _trip = 'interrail-summer';
+
+/// Finds nothing unless [point] is set, so no test reaches the real map
+/// search.
+class _FakeGeocoder implements GeocodingService {
+  _FakeGeocoder([this.point]);
+
+  final GeoPoint? point;
+  final queries = <String>[];
+
+  @override
+  Future<GeoPoint?> locate(String query) async {
+    queries.add(query);
+    return point;
+  }
+}
 
 Finder _filled(String label) => find.widgetWithText(FilledButton, label);
 
@@ -30,8 +46,9 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 Future<PlacesStore> _open(
   WidgetTester tester,
   String route,
-  Object arguments,
-) async {
+  Object arguments, {
+  GeocodingService? geocoder,
+}) async {
   tester.view.physicalSize = const Size(430, 1200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -64,6 +81,7 @@ Future<PlacesStore> _open(
         ChangeNotifierProvider(create: (_) => GroupStore()),
         ChangeNotifierProvider.value(value: places),
         ChangeNotifierProvider(create: (_) => ExpenseStore()),
+        Provider<GeocodingService>.value(value: geocoder ?? _FakeGeocoder()),
       ],
       child: MaterialApp(
         theme: AppTheme.light,
@@ -208,6 +226,59 @@ void main() {
     expect(find.text('Da Enzo al 29'), findsOneWidget);
   });
 
+  testWidgets('Nearby sorts by real distance once the hotel is found', (
+    tester,
+  ) async {
+    // A hotel next to St. Peter's Square, so the Vatican is now nearest.
+    final geocoder = _FakeGeocoder((latitude: 41.9022, longitude: 12.4539));
+    await _open(
+      tester,
+      AppRoute.nearby,
+      const CityStopArgs(_trip, 'rome'),
+      geocoder: geocoder,
+    );
+
+    expect(geocoder.queries.first, contains('Hotel Roma'));
+    expect(
+      find.text('Sorted by straight-line distance from your hotel.'),
+      findsOneWidget,
+    );
+    final names = [
+      'Vatican Museums',
+      'Gelateria del Teatro',
+      'Trevi Fountain',
+      'Da Enzo al 29',
+      'Colosseum',
+    ];
+    final tops = [
+      for (final name in names) tester.getTopLeft(find.text(name)).dy,
+    ];
+    expect(tops, orderedEquals([...tops]..sort()));
+    expect(find.text('479 m'), findsOneWidget);
+    expect(find.text('3.4 km'), findsOneWidget);
+  });
+
+  testWidgets('Nearby keeps saved distances when the hotel is not found', (
+    tester,
+  ) async {
+    final geocoder = _FakeGeocoder();
+    await _open(
+      tester,
+      AppRoute.nearby,
+      const CityStopArgs(_trip, 'rome'),
+      geocoder: geocoder,
+    );
+
+    // The hotel with its address, the address alone, then the hotel in
+    // the city.
+    expect(geocoder.queries, hasLength(3));
+    expect(
+      find.text('Hotel not found on the map, showing saved distances.'),
+      findsOneWidget,
+    );
+    expect(find.text('350 m'), findsOneWidget);
+  });
+
   testWidgets('Logging a nearby place prefills the form and marks it', (
     tester,
   ) async {
@@ -271,6 +342,7 @@ void main() {
             create: (_) => PlacesStore(service: service, userStore: userStore),
           ),
           ChangeNotifierProvider(create: (_) => ExpenseStore()),
+          Provider<GeocodingService>.value(value: _FakeGeocoder()),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -342,6 +414,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => GroupStore()),
           ChangeNotifierProvider.value(value: places),
           ChangeNotifierProvider(create: (_) => ExpenseStore()),
+          Provider<GeocodingService>.value(value: _FakeGeocoder()),
         ],
         child: MaterialApp(
           theme: AppTheme.light,

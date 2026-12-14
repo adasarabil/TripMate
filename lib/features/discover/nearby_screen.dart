@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +7,8 @@ import '../../data/places_store.dart' show PlacesStore;
 import '../../data/trip_store.dart';
 import '../../data/user_store.dart';
 import '../../models/models.dart';
+import '../../services/geocoding_service.dart';
+import '../../services/service_lookup.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
 import 'discover_common.dart';
@@ -20,9 +23,21 @@ class NearbyScreen extends StatefulWidget {
 }
 
 class _NearbyScreenState extends State<NearbyScreen> {
+  late final GeocodingService _geocoder = readServiceOr<GeocodingService>(
+    context,
+    defaultGeocodingService,
+  );
+
   PlaceType? _type;
   String? _requestedCityKey;
   final Set<String> _requestedAuthors = {};
+
+  /// The hotel being looked up, as the list of search texts tried in order.
+  /// When it changes (another stop, a new hotel), the hotel is looked up
+  /// again.
+  List<String>? _hotelQueries;
+  GeoPoint? _hotelPoint;
+  bool _locatingHotel = false;
 
   @override
   void initState() {
@@ -60,6 +75,48 @@ class _NearbyScreenState extends State<NearbyScreen> {
     _requestedCityKey = key;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<PlacesStore>().loadNearby(cityName);
+    });
+  }
+
+  /// Search texts for the stop's hotel, most precise first. Hotel names are
+  /// often misspelled or unknown to the map, so the address alone and the
+  /// hotel name with the city are tried too.
+  static List<String> _hotelQueriesFor(CityStop stop) {
+    final address = stop.hotelAddress.trim();
+    final hotel = stop.hotelName.trim();
+    return [
+      if (address.isNotEmpty) '$hotel, $address',
+      if (address.isNotEmpty) address,
+      '$hotel, ${stop.name}',
+    ];
+  }
+
+  void _ensureHotelLocated(CityStop stop) {
+    final queries = _hotelQueriesFor(stop);
+    if (listEquals(queries, _hotelQueries)) return;
+    _hotelQueries = queries;
+    _hotelPoint = null;
+    _locatingHotel = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _locate(queries));
+  }
+
+  /// Looks up the hotel. If the stop changes while waiting, the answer is
+  /// dropped because it belongs to the old hotel.
+  Future<void> _locate(List<String> queries) async {
+    GeoPoint? point;
+    for (final query in queries) {
+      try {
+        point = await _geocoder.locate(query);
+      } catch (_) {
+        // No connection: keep the saved distances.
+        break;
+      }
+      if (point != null) break;
+    }
+    if (!mounted || !identical(queries, _hotelQueries)) return;
+    setState(() {
+      _hotelPoint = point;
+      _locatingHotel = false;
     });
   }
 
@@ -104,9 +161,12 @@ class _NearbyScreenState extends State<NearbyScreen> {
       );
     }
     _ensureNearbyLoaded(stop.name);
+    final hasHotel = stop.hotelName.isNotEmpty;
+    if (hasHotel) _ensureHotelLocated(stop);
     final store = context.watch<PlacesStore>();
     final error = store.nearbyError(stop.name);
-    final places = store.nearbyForCity(stop.name, type: _type);
+    final from = _hotelPoint;
+    final places = store.nearbyForCity(stop.name, type: _type, from: from);
     _ensureAuthors([
       for (final place in places) store.logForPlace(args.tripId, place.id),
     ]);
@@ -114,7 +174,11 @@ class _NearbyScreenState extends State<NearbyScreen> {
     final meta = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final hasHotel = stop.hotelName.isNotEmpty;
+    final sortNote = from != null
+        ? 'Sorted by straight-line distance from your hotel.'
+        : _locatingHotel
+        ? 'Finding your hotel on the map...'
+        : 'Hotel not found on the map, showing saved distances.';
 
     return Scaffold(
       appBar: AppBar(
@@ -156,10 +220,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 onChanged: (type) => setState(() => _type = type),
               ),
               const SizedBox(height: AppSpacing.sm),
-              Text(
-                'Curated recommendations sorted by distance from your hotel.',
-                style: meta,
-              ),
+              Text(sortNote, style: meta),
               const SizedBox(height: AppSpacing.md),
               AsyncStateView(
                 isLoading: store.isNearbyLoading(stop.name),
@@ -177,6 +238,10 @@ class _NearbyScreenState extends State<NearbyScreen> {
                       _NearbyCard(
                         key: ValueKey(place.id),
                         place: place,
+                        distanceMeters: PlacesStore.distanceOf(
+                          place,
+                          from: from,
+                        ),
                         log: store.logForPlace(args.tripId, place.id),
                         onLog: () => Navigator.pushNamed<Object?>(
                           context,
@@ -199,11 +264,13 @@ class _NearbyCard extends StatelessWidget {
   const _NearbyCard({
     super.key,
     required this.place,
+    required this.distanceMeters,
     required this.log,
     required this.onLog,
   });
 
   final NearbyPlace place;
+  final int distanceMeters;
   final PlaceLog? log;
   final VoidCallback onLog;
 
@@ -255,7 +322,7 @@ class _NearbyCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    DiscoverFormat.distance(place.distanceMeters),
+                    DiscoverFormat.distance(distanceMeters),
                     style: theme.textTheme.labelLarge,
                   ),
                   if (logged == null)
