@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/settings_provider.dart';
+import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 
 const _themeLabels = {
   ThemeMode.system: 'System',
@@ -32,18 +34,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
-  /// Runs a save and shows a SnackBar if it fails. The provider has already
-  /// put the old value back by then.
+  /// Runs a save and shows a SnackBar on success or failure.
   Future<void> _save(Future<void> Function() action) async {
+    final settings = context.read<SettingsProvider>();
+    final before = settings.preferences;
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     try {
       await action();
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Could not save the setting.')),
+      if (settings.preferences != before) {
+        showAppSnackBarOn(
+          messenger,
+          'Preferences saved.',
+          colorScheme: colorScheme,
         );
+      }
+    } catch (_) {
+      showAppSnackBarOn(
+        messenger,
+        'Could not save the setting.',
+        isError: true,
+        colorScheme: colorScheme,
+      );
     }
   }
 
@@ -132,57 +144,67 @@ class _SettingsScreenState extends State<SettingsScreen> {
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
         top: false,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
-          children: [
-            const _SectionHeader('PREFERENCES'),
-            _SettingsRow(
-              icon: Icons.brightness_6_outlined,
-              title: 'Theme',
-              value: _themeLabels[settings.themeMode]!,
-              onTap: () => _chooseTheme(context),
-            ),
-            _SettingsRow(
-              icon: Icons.language,
-              title: 'Language',
-              value:
-                  _languageLabels[settings.languageCode] ??
-                  settings.languageCode,
-              onTap: () => _chooseLanguage(context),
-            ),
-            _Divided(
-              child: SwitchListTile(
-                secondary: const Icon(Icons.notifications_none),
-                title: const Text('Notifications'),
-                value: settings.notificationsEnabled,
-                onChanged: (enabled) =>
-                    _save(() => settings.setNotificationsEnabled(enabled)),
+        child: AsyncStateView(
+          isLoading: settings.isLoading && !settings.hasLoaded,
+          errorMessage: settings.errorMessage,
+          isEmpty:
+              !settings.hasLoaded &&
+              (settings.isLoading || settings.errorMessage != null),
+          emptyMessage: 'No settings available.',
+          onRetry: settings.retry,
+          builder: (context) => ListView(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+            children: [
+              const _SectionHeader('PREFERENCES'),
+              _SettingsRow(
+                icon: Icons.brightness_6_outlined,
+                title: 'Theme',
+                value: _themeLabels[settings.themeMode]!,
+                onTap: () => _chooseTheme(context),
               ),
-            ),
-            const _SectionHeader('ABOUT'),
-            _SettingsRow(
-              icon: Icons.privacy_tip_outlined,
-              title: 'Privacy Policy',
-              onTap: () => _about(
-                context,
-                'Privacy Policy',
-                'Your account, trips, groups and expenses are stored in '
-                    'Cloud Firestore and shared only with the members of your '
-                    'groups. Theme, language, notification and currency '
-                    'settings are saved on this device with SharedPreferences.',
+              _SettingsRow(
+                icon: Icons.language,
+                title: 'Language',
+                value:
+                    _languageLabels[settings.languageCode] ??
+                    settings.languageCode,
+                onTap: () => _chooseLanguage(context),
               ),
-            ),
-            _SettingsRow(
-              icon: Icons.help_outline,
-              title: 'Support',
-              onTap: () => _about(
-                context,
-                'Support',
-                'TripMate is built by CS310 Group 39 at Sabancı University. '
-                    'For help with the app, contact a team member.',
+              _Divided(
+                child: SwitchListTile(
+                  secondary: const Icon(Icons.notifications_none),
+                  title: const Text('Notifications'),
+                  value: settings.notificationsEnabled,
+                  onChanged: (enabled) =>
+                      _save(() => settings.setNotificationsEnabled(enabled)),
+                ),
               ),
-            ),
-          ],
+              const _SectionHeader('ABOUT'),
+              _SettingsRow(
+                icon: Icons.privacy_tip_outlined,
+                title: 'Privacy Policy',
+                onTap: () => _about(
+                  context,
+                  'Privacy Policy',
+                  'Your account, trips, groups and expenses are stored in '
+                      'Cloud Firestore and shared only with the members of your '
+                      'groups. Theme, language, notification and currency '
+                      'settings are saved on this device with '
+                      'SharedPreferences.',
+                ),
+              ),
+              _SettingsRow(
+                icon: Icons.help_outline,
+                title: 'Support',
+                onTap: () => _about(
+                  context,
+                  'Support',
+                  'TripMate is built by CS310 Group 39 at Sabancı University. '
+                      'For help with the app, contact a team member.',
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

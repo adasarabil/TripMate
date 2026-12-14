@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
 import '../../data/trip_store.dart' show TripStore;
-import '../../models/transport_option.dart';
+import '../../models/models.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import 'trip_feedback.dart';
 import 'trip_format.dart';
 
@@ -57,6 +57,7 @@ class _TransportOptionsScreenState extends State<TransportOptionsScreen> {
   Future<void> _remove(TransportOption option, Trip trip) async {
     final store = context.read<TripStore>();
     final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     if (await confirmTripAction(
       context,
       title: 'Remove option?',
@@ -66,9 +67,16 @@ class _TransportOptionsScreenState extends State<TransportOptionsScreen> {
       confirmLabel: 'Remove',
     )) {
       try {
-        await store.removeTransportOption(option.id);
+        final removed = await store.removeTransportOption(option.id);
+        if (removed) {
+          showTripSuccess(
+            messenger,
+            'Removed ${option.company}.',
+            colorScheme: colorScheme,
+          );
+        }
       } catch (error) {
-        showTripError(messenger, error);
+        showTripError(messenger, error, colorScheme: colorScheme);
       }
     }
   }
@@ -77,6 +85,19 @@ class _TransportOptionsScreenState extends State<TransportOptionsScreen> {
   Widget build(BuildContext context) {
     final store = context.watch<TripStore>();
     final trip = store.byId(_args.tripId);
+    if (trip == null && (store.isLoading || store.errorMessage != null)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Transport Options')),
+        body: AsyncStateView(
+          isLoading: store.isLoading,
+          errorMessage: store.errorMessage,
+          isEmpty: true,
+          emptyMessage: 'This leg is no longer part of the route.',
+          onRetry: store.retryTrips,
+          builder: (_) => const SizedBox.shrink(),
+        ),
+      );
+    }
     final leg = trip == null
         ? null
         : store.legFor(_args.tripId, _args.fromStopId, _args.toStopId);
@@ -136,25 +157,29 @@ class _TransportOptionsScreenState extends State<TransportOptionsScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            if (options.isEmpty)
-              const _EmptyOptions(
-                message: 'No transport options yet. Add one with +.',
-              )
-            else if (visible.isEmpty)
-              _EmptyOptions(
-                message:
-                    'No ${filter!.label.toLowerCase()} options for '
-                    'this leg.',
-              )
-            else
-              for (final option in visible)
-                _OptionCard(
-                  key: ValueKey(option.id),
-                  option: option,
-                  currencyCode: trip.currencyCode,
-                  isCheapest: option.id == cheapestId,
-                  onRemove: () => _remove(option, trip),
-                ),
+            AsyncStateView(
+              isLoading: store.isTransportLoading(trip.id),
+              errorMessage: store.transportError(trip.id),
+              isEmpty: visible.isEmpty,
+              emptyMessage: options.isEmpty
+                  ? 'No transport options yet. Add one with +.'
+                  : 'No ${filter!.label.toLowerCase()} options for this leg.',
+              onRetry: () => store.retryTransport(trip.id),
+              builder: (_) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final option in visible)
+                    _OptionCard(
+                      key: ValueKey(option.id),
+                      option: option,
+                      currencyCode: trip.currencyCode,
+                      isCheapest: option.id == cheapestId,
+                      onRemove: () => _remove(option, trip),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(height: AppSpacing.sm),
             Card(
               color: theme.colorScheme.surfaceContainerHighest,
@@ -280,25 +305,6 @@ class _OptionCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _EmptyOptions extends StatelessWidget {
-  const _EmptyOptions({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     );
   }

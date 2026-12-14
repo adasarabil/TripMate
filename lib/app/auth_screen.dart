@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../data/auth_provider.dart';
 import '../ui/app_theme.dart';
 import 'step22_routes.dart';
 
@@ -17,31 +19,63 @@ class _AuthScreenState extends State<AuthScreen> {
   static final _emailPattern = RegExp(r'^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$');
 
   final _formKey = GlobalKey<FormState>();
+  final _username = TextEditingController();
+  final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
   var _showPassword = false;
   var _submitted = false;
-  var _openingHome = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<AuthProvider>().clearError();
+    });
+  }
 
   @override
   void dispose() {
+    _username.dispose();
+    _email.dispose();
     _password.dispose();
+    _confirmPassword.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    if (_openingHome) return;
+  Future<void> _submit() async {
+    final auth = context.read<AuthProvider>();
+    if (auth.isSubmitting) return;
     setState(() => _submitted = true);
     if (!_formKey.currentState!.validate()) return;
 
-    _openingHome = true;
     FocusScope.of(context).unfocus();
+    final ok = widget.isSignUp
+        ? await auth.signUp(
+            username: _username.text,
+            email: _email.text,
+            password: _password.text,
+          )
+        : await auth.signIn(
+            email: _email.text,
+            password: _password.text,
+          );
+    if (!mounted || !ok) return;
     AppRoute.openHome(context);
+  }
+
+  void _clearAuthError() {
+    context.read<AuthProvider>().clearError();
   }
 
   @override
   Widget build(BuildContext context) {
     final isSignUp = widget.isSignUp;
+    final auth = context.watch<AuthProvider>();
+    final isSubmitting = auth.isSubmitting;
+    final authError = auth.errorMessage;
     final theme = Theme.of(context);
+
     return Scaffold(
       appBar: AppBar(title: Text(isSignUp ? 'Sign Up' : 'Log In')),
       body: SafeArea(
@@ -77,12 +111,44 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ),
                     ],
+                    if (authError != null) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      Material(
+                        key: const Key('auth-error-banner'),
+                        color: theme.colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(5),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.error_outline,
+                                size: 18,
+                                color: theme.colorScheme.onErrorContainer,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  authError,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                     if (isSignUp) ...[
                       TextFormField(
                         key: const Key('auth-username'),
+                        controller: _username,
+                        enabled: !isSubmitting,
                         decoration: _fieldDecoration('Username'),
                         textInputAction: TextInputAction.next,
+                        onChanged: (_) => _clearAuthError(),
                         validator: (value) => (value ?? '').trim().isEmpty
                             ? 'Enter a username'
                             : null,
@@ -91,10 +157,13 @@ class _AuthScreenState extends State<AuthScreen> {
                     ],
                     TextFormField(
                       key: const Key('auth-email'),
+                      controller: _email,
+                      enabled: !isSubmitting,
                       decoration: _fieldDecoration('Email'),
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       autocorrect: false,
+                      onChanged: (_) => _clearAuthError(),
                       validator: (value) =>
                           _emailPattern.hasMatch((value ?? '').trim())
                           ? null
@@ -104,6 +173,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     TextFormField(
                       key: const Key('auth-password'),
                       controller: _password,
+                      enabled: !isSubmitting,
                       decoration: _fieldDecoration('Password').copyWith(
                         suffixIcon: IconButton(
                           tooltip: _showPassword
@@ -126,6 +196,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       textInputAction: isSignUp
                           ? TextInputAction.next
                           : TextInputAction.done,
+                      onChanged: (_) => _clearAuthError(),
                       validator: (value) => (value ?? '').length < 6
                           ? 'Password must be at least 6 characters'
                           : null,
@@ -135,11 +206,14 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: AppSpacing.xl),
                       TextFormField(
                         key: const Key('auth-confirm-password'),
+                        controller: _confirmPassword,
+                        enabled: !isSubmitting,
                         decoration: _fieldDecoration('Confirm password'),
                         obscureText: true,
                         autocorrect: false,
                         enableSuggestions: false,
                         textInputAction: TextInputAction.done,
+                        onChanged: (_) => _clearAuthError(),
                         validator: (value) {
                           if (value == null || value.isEmpty) {
                             return 'Confirm your password';
@@ -153,16 +227,32 @@ class _AuthScreenState extends State<AuthScreen> {
                     ],
                     const SizedBox(height: AppSpacing.xxl),
                     FilledButton(
-                      onPressed: _submit,
-                      child: Text(isSignUp ? 'Create Account' : 'Log In'),
+                      onPressed: isSubmitting ? null : _submit,
+                      child: isSubmitting
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: theme.colorScheme.onPrimary,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Text(isSignUp ? 'Creating Account...' : 'Logging In...'),
+                              ],
+                            )
+                          : Text(isSignUp ? 'Create Account' : 'Log In'),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     TextButton(
-                      onPressed: () =>
-                          Navigator.pushReplacementNamed<void, void>(
-                            context,
-                            isSignUp ? AppRoute.logIn : AppRoute.signUp,
-                          ),
+                      onPressed: isSubmitting
+                          ? null
+                          : () => Navigator.pushReplacementNamed<void, void>(
+                              context,
+                              isSignUp ? AppRoute.logIn : AppRoute.signUp,
+                            ),
                       child: Text(
                         isSignUp
                             ? 'Already have an account? Log in'

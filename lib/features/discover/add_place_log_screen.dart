@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../app/demo_session.dart';
 import '../../app/step22_routes.dart';
+import '../../data/auth_provider.dart';
 import '../../data/places_store.dart' show PlacesStore;
 import '../../data/trip_store.dart';
-import '../../models/place_log.dart';
-import '../../models/place_type.dart';
+import '../../models/models.dart';
+import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import 'discover_common.dart';
 
@@ -53,10 +53,19 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
     final stop = findStop(trip, _stopId);
     if (stop == null) return;
 
+    final editing = _editing;
+    final authorId = context.read<AuthProvider>().currentUid;
+    if (editing == null && (authorId == null || authorId.isEmpty)) {
+      showAppSnackBar(
+        context,
+        'Please sign in to save a place log.',
+        isError: true,
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     final store = context.read<PlacesStore>();
-    final editing = _editing;
-    final authorId = context.read<DemoSession>().currentUserId;
     final saved = await runWithFeedback(
       context,
       () => editing == null
@@ -66,7 +75,7 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
               name: _name.text,
               type: _type,
               rating: _rating!,
-              authorId: authorId,
+              authorId: authorId!,
               placeId: widget.args.place?.id,
               note: _note.text,
               location: _location.text,
@@ -99,6 +108,7 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
     if (trip == null) return const UnavailableScreen();
     final stops = trip.stops;
     final stop = findStop(trip, _stopId);
+    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -134,12 +144,15 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
                   validator: (value) => findStop(trip, value) == null
                       ? 'Please choose a city'
                       : null,
-                  onChanged: (value) => setState(() => _stopId = value),
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _stopId = value),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 TextFormField(
                   key: const Key('log-name'),
                   controller: _name,
+                  enabled: !_saving,
                   decoration: const InputDecoration(labelText: 'Place name'),
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
@@ -148,27 +161,35 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
                       : null,
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                Text('Type', style: Theme.of(context).textTheme.labelLarge),
+                Text('Type', style: theme.textTheme.labelLarge),
                 const SizedBox(height: AppSpacing.sm),
                 SegmentedButton<PlaceType>(
                   showSelectedIcon: false,
                   segments: [
                     for (final type in PlaceType.values)
-                      ButtonSegment(value: type, label: Text(type.label)),
+                      ButtonSegment(
+                        value: type,
+                        enabled: !_saving,
+                        label: Text(type.label),
+                      ),
                   ],
                   selected: {_type},
-                  onSelectionChanged: (selection) =>
-                      setState(() => _type = selection.first),
+                  onSelectionChanged: _saving
+                      ? null
+                      : (selection) => setState(() => _type = selection.first),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 _RatingField(
                   value: _rating,
-                  onChanged: (value) => setState(() => _rating = value),
+                  onChanged: (value) {
+                    if (!_saving) setState(() => _rating = value);
+                  },
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 TextFormField(
                   key: const Key('log-note'),
                   controller: _note,
+                  enabled: !_saving,
                   decoration: const InputDecoration(
                     labelText: 'Note (optional)',
                   ),
@@ -179,6 +200,7 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
                 TextFormField(
                   key: const Key('log-location'),
                   controller: _location,
+                  enabled: !_saving,
                   decoration: InputDecoration(
                     labelText: 'Location (optional)',
                     suffixIcon: stop == null || stop.hotelAddress.isEmpty
@@ -186,15 +208,31 @@ class _AddPlaceLogScreenState extends State<AddPlaceLogScreen> {
                         : IconButton(
                             tooltip: 'Use hotel address',
                             icon: const Icon(Icons.my_location, size: 18),
-                            onPressed: () =>
-                                _useHotelLocation(stop.hotelAddress),
+                            onPressed: _saving
+                                ? null
+                                : () => _useHotelLocation(stop.hotelAddress),
                           ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 FilledButton(
                   onPressed: _saving ? null : _submit,
-                  child: Text(_editing == null ? 'Save Log' : 'Save Changes'),
+                  child: _saving
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: theme.colorScheme.onPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            const Text('Saving...'),
+                          ],
+                        )
+                      : Text(_editing == null ? 'Save Log' : 'Save Changes'),
                 ),
               ],
             ),

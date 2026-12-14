@@ -3,12 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../app/demo_session.dart';
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
+import '../../data/auth_provider.dart';
 import '../../data/group_store.dart';
 import '../../data/trip_store.dart';
+import '../../data/user_store.dart';
+import '../../models/models.dart';
+import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import '../trips/trip_format.dart';
 import 'groups_common.dart';
 
@@ -24,8 +27,10 @@ class GroupDetailScreen extends StatefulWidget {
 
 class _GroupDetailScreenState extends State<GroupDetailScreen> {
   final _username = TextEditingController();
+  final Set<String> _requestedMemberIds = {};
   String? _inviteError;
   var _busy = false;
+  var _inviting = false;
 
   @override
   void dispose() {
@@ -33,10 +38,19 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     super.dispose();
   }
 
-  void _snack(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+  void _ensureMembersLoaded(List<String> memberIds) {
+    final userStore = context.read<UserStore>();
+    final missing = <String>[
+      for (final id in memberIds)
+        if (id.isNotEmpty &&
+            userStore.byId(id) == null &&
+            _requestedMemberIds.add(id))
+          id,
+    ];
+    if (missing.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<UserStore>().ensureLoaded(missing);
+    });
   }
 
   Future<void> _guard(Future<void> Function() action) async {
@@ -51,7 +65,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
   Future<void> _copy(Group group) async {
     await Clipboard.setData(ClipboardData(text: group.inviteCode));
-    if (mounted) _snack('Invite code ${group.inviteCode} copied.');
+    if (mounted) {
+      showAppSnackBar(context, 'Invite code ${group.inviteCode} copied.');
+    }
   }
 
   String _shareText(Group group) =>
@@ -93,17 +109,27 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   Future<void> _invite(Group group) => _guard(() async {
     final store = context.read<GroupStore>();
     final username = GroupStore.normalizeUsername(_username.text);
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    setState(() => _inviting = true);
     final InviteResult result;
     try {
       result = await store.inviteByUsername(group.id, _username.text);
     } catch (error) {
       if (mounted) {
-        _snack(groupErrorMessage(error, 'Could not add the member.'));
+        setState(() => _inviting = false);
       }
+      showAppSnackBarOn(
+        messenger,
+        groupErrorMessage(error, 'Could not add the member.'),
+        isError: true,
+        colorScheme: colorScheme,
+      );
       return;
     }
     if (!mounted) return;
     setState(() {
+      _inviting = false;
       _inviteError = switch (result) {
         InviteResult.added => null,
         InviteResult.empty => 'Enter a username',
@@ -115,26 +141,49 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     if (result == InviteResult.added) {
       _username.clear();
       FocusScope.of(context).unfocus();
-      _snack('@$username was added to ${group.name}.');
+      showAppSnackBarOn(
+        messenger,
+        '@$username was added to ${group.name}.',
+        colorScheme: colorScheme,
+      );
     }
   });
 
-  Future<void> _removeMember(Group group, DemoUser user) => _guard(() async {
+  Future<void> _removeMember(
+    Group group,
+    String memberId,
+    String displayName,
+  ) => _guard(() async {
     final confirmed = await confirmAction(
       context,
       title: 'Remove member?',
       message:
-          'Remove ${user.displayName} from ${group.name}? Past expenses '
+          'Remove $displayName from ${group.name}? Past expenses '
           'keep their name.',
       confirmLabel: 'Remove',
     );
     if (!confirmed || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     try {
-      await context.read<GroupStore>().removeMember(group.id, user.id);
-    } catch (error) {
-      if (mounted) {
-        _snack(groupErrorMessage(error, 'Could not remove the member.'));
+      final removed = await context.read<GroupStore>().removeMember(
+        group.id,
+        memberId,
+      );
+      if (removed) {
+        showAppSnackBarOn(
+          messenger,
+          'Removed $displayName from ${group.name}.',
+          colorScheme: colorScheme,
+        );
       }
+    } catch (error) {
+      showAppSnackBarOn(
+        messenger,
+        groupErrorMessage(error, 'Could not remove the member.'),
+        isError: true,
+        colorScheme: colorScheme,
+      );
     }
   });
 
@@ -145,43 +194,78 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       message: 'Remove “${trip.title}”? It is also removed from My Trips.',
     );
     if (!confirmed || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     try {
-      await context.read<TripStore>().removeTrip(trip.id);
-    } catch (error) {
-      if (mounted) {
-        _snack(groupErrorMessage(error, 'Could not remove the trip.'));
+      final removed = await context.read<TripStore>().removeTrip(trip.id);
+      if (removed) {
+        showAppSnackBarOn(
+          messenger,
+          'Removed “${trip.title}”.',
+          colorScheme: colorScheme,
+        );
       }
+    } catch (error) {
+      showAppSnackBarOn(
+        messenger,
+        groupErrorMessage(error, 'Could not remove the trip.'),
+        isError: true,
+        colorScheme: colorScheme,
+      );
     }
   });
 
   Future<void> _leave(Group group) => _guard(() async {
     if (!await confirmLeaveGroup(context, group) || !mounted) return;
     final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     try {
       await context.read<GroupStore>().leaveGroup(group.id);
     } catch (error) {
-      if (mounted) {
-        _snack(groupErrorMessage(error, 'Could not leave the group.'));
-      }
+      showAppSnackBarOn(
+        messenger,
+        groupErrorMessage(error, 'Could not leave the group.'),
+        isError: true,
+        colorScheme: colorScheme,
+      );
       return;
     }
-    navigator.pop();
+    showAppSnackBarOn(
+      messenger,
+      'You left ${group.name}.',
+      colorScheme: colorScheme,
+    );
+    if (navigator.mounted) navigator.pop();
   });
 
   @override
   Widget build(BuildContext context) {
     final store = context.watch<GroupStore>();
     final group = store.byId(widget.groupId);
+    if (group == null && (store.isLoading || store.errorMessage != null)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Group')),
+        body: AsyncStateView(
+          isLoading: store.isLoading,
+          errorMessage: store.errorMessage,
+          isEmpty: true,
+          emptyMessage: 'This group is no longer available.',
+          onRetry: store.retry,
+          builder: (_) => const SizedBox.shrink(),
+        ),
+      );
+    }
     if (group == null || !store.isVisible(group.id)) {
       return _UnavailableGroup(name: group?.name);
     }
+    _ensureMembersLoaded(group.memberIds);
 
     final theme = Theme.of(context);
-    final userId = context.select((DemoSession s) => s.currentUserId);
-    final isOwner = group.ownerId == userId;
-    final trips = context
-        .watch<TripStore>()
-        .trips
+    final userId = context.select((AuthProvider auth) => auth.currentUid);
+    final isOwner = userId != null && group.ownerId == userId;
+    final tripStore = context.watch<TripStore>();
+    final trips = tripStore.trips
         .where((trip) => trip.groupId == group.id)
         .toList();
     final section = theme.textTheme.labelMedium?.copyWith(
@@ -264,6 +348,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 Expanded(
                   child: TextField(
                     controller: _username,
+                    enabled: !_inviting,
                     autocorrect: false,
                     textInputAction: TextInputAction.send,
                     decoration: InputDecoration(
@@ -281,8 +366,16 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 FilledButton(
-                  onPressed: () => _invite(group),
-                  child: const Text('Invite'),
+                  onPressed: _inviting ? null : () => _invite(group),
+                  child: _inviting
+                      ? SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: theme.colorScheme.onPrimary,
+                          ),
+                        )
+                      : const Text('Invite'),
                 ),
               ],
             ),
@@ -296,58 +389,73 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 isOwner: id == group.ownerId,
                 isYou: id == userId,
                 onRemove: isOwner && id != group.ownerId
-                    ? (user) => _removeMember(group, user)
+                    ? (displayName) => _removeMember(group, id, displayName)
                     : null,
               ),
             const SizedBox(height: AppSpacing.xl),
             Text('TRIPS', style: section),
             const SizedBox(height: AppSpacing.sm),
-            if (trips.isEmpty)
-              Text('No trips for this group yet.', style: muted),
-            for (final trip in trips)
-              Padding(
-                key: ValueKey('trip-${trip.id}'),
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: () => Navigator.pushNamed<void>(
-                            context,
-                            AppRoute.tripDetail,
-                            arguments: trip.id,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  trip.title,
-                                  style: theme.textTheme.titleSmall,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+            AsyncStateView(
+              isLoading: tripStore.isLoading,
+              errorMessage: tripStore.errorMessage,
+              isEmpty: trips.isEmpty,
+              emptyMessage: 'No trips for this group yet.',
+              onRetry: tripStore.retryTrips,
+              builder: (_) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final trip in trips)
+                    Padding(
+                      key: ValueKey('trip-${trip.id}'),
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: InkWell(
+                                onTap: () => Navigator.pushNamed<void>(
+                                  context,
+                                  AppRoute.tripDetail,
+                                  arguments: trip.id,
                                 ),
-                                Text(
-                                  TripFormat.dateRange(trip.start, trip.end),
-                                  style: muted,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(AppSpacing.md),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        trip.title,
+                                        style: theme.textTheme.titleSmall,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        TripFormat.dateRange(
+                                          trip.start,
+                                          trip.end,
+                                        ),
+                                        style: muted,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
+                            IconButton(
+                              tooltip: 'Remove ${trip.title}',
+                              onPressed: () => _removeTrip(trip),
+                              icon: const Icon(Icons.close, size: 16),
+                            ),
+                          ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Remove ${trip.title}',
-                        onPressed: () => _removeTrip(trip),
-                        icon: const Icon(Icons.close, size: 16),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),
@@ -367,14 +475,17 @@ class _MemberRow extends StatelessWidget {
   final String userId;
   final bool isOwner;
   final bool isYou;
-  final ValueChanged<DemoUser>? onRemove;
+  final ValueChanged<String>? onRemove;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final user = demoUsers[userId];
-    final name = user?.displayName ?? userId;
+    final userStore = context.watch<UserStore>();
+    final AppUser? user = userStore.byId(userId);
+    final name = user?.displayName ?? userStore.firstNameOf(userId);
+    final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
     final tags = [if (isOwner) 'Owner', if (isYou) 'You'].join(' · ');
+
     return Container(
       constraints: const BoxConstraints(minHeight: 56),
       decoration: BoxDecoration(
@@ -388,7 +499,7 @@ class _MemberRow extends StatelessWidget {
             radius: 16,
             backgroundColor: theme.colorScheme.surfaceContainerHighest,
             foregroundColor: theme.colorScheme.onSurface,
-            child: Text(name.characters.first.toUpperCase()),
+            child: Text(initial),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -402,7 +513,7 @@ class _MemberRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                if (user != null)
+                if (user != null && user.username.isNotEmpty)
                   Text(
                     '@${user.username}',
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -412,10 +523,10 @@ class _MemberRow extends StatelessWidget {
               ],
             ),
           ),
-          if (onRemove != null && user != null)
+          if (onRemove != null)
             IconButton(
               tooltip: 'Remove $name',
-              onPressed: () => onRemove!(user),
+              onPressed: () => onRemove!(name),
               icon: const Icon(Icons.close, size: 16),
             ),
         ],

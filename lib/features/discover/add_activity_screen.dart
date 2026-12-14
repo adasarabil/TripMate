@@ -147,7 +147,9 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                   validator: (value) => value == null || !days.contains(value)
                       ? 'Please choose a day of this stop'
                       : null,
-                  onChanged: (value) => setState(() => _day = value),
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _day = value),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 TextFormField(
@@ -159,7 +161,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                     hintText: 'Choose a time',
                     suffixIcon: Icon(Icons.schedule, size: 18),
                   ),
-                  onTap: _pickTime,
+                  onTap: _saving ? null : _pickTime,
                   validator: (_) =>
                       _time == null ? 'Please choose a time' : null,
                 ),
@@ -167,6 +169,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                 TextFormField(
                   key: const Key('activity-title'),
                   controller: _title,
+                  enabled: !_saving,
                   decoration: const InputDecoration(labelText: 'Title'),
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.next,
@@ -178,6 +181,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                 TextFormField(
                   key: const Key('activity-location'),
                   controller: _location,
+                  enabled: !_saving,
                   decoration: InputDecoration(
                     labelText: 'Location (optional)',
                     helperText: stop.hotelAddress.isEmpty
@@ -191,7 +195,9 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                               Icons.location_on_outlined,
                               size: 18,
                             ),
-                            onPressed: () => _location.text = stop.hotelAddress,
+                            onPressed: _saving
+                                ? null
+                                : () => _location.text = stop.hotelAddress,
                           ),
                   ),
                   textInputAction: TextInputAction.next,
@@ -200,6 +206,7 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                 TextFormField(
                   key: const Key('activity-note'),
                   controller: _note,
+                  enabled: !_saving,
                   decoration: const InputDecoration(
                     labelText: 'Note (optional)',
                   ),
@@ -209,7 +216,22 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 FilledButton(
                   onPressed: _saving ? null : () => _submit(days),
-                  child: const Text('Add to Itinerary'),
+                  child: _saving
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: theme.colorScheme.onPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            const Text('Adding...'),
+                          ],
+                        )
+                      : const Text('Add to Itinerary'),
                 ),
               ],
             ),

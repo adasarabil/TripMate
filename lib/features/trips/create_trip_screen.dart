@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../app/demo_session.dart';
 import '../../data/group_store.dart';
+import '../../data/settings_provider.dart';
 import '../../data/trip_store.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/app_widgets.dart';
+import '../../ui/async_state_view.dart';
 import 'trip_feedback.dart';
 import 'trip_format.dart';
 
@@ -33,7 +34,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   @override
   void initState() {
     super.initState();
-    _currency = context.read<DemoSession>().defaultCurrencyCode;
+    _currency = context.read<SettingsProvider>().defaultCurrencyCode;
   }
 
   @override
@@ -88,7 +89,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     final groups = context.read<GroupStore>();
     final title = _title.text.trim();
     final groupName = groups.byId(_groupId!)?.name ?? 'your group';
-    _submitting = true;
+    setState(() => _submitting = true);
     try {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -124,6 +125,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
 
       final group = groups.byId(_groupId!)!;
       final messenger = ScaffoldMessenger.of(context);
+      final colorScheme = Theme.of(context).colorScheme;
       final String tripId;
       try {
         tripId = await context.read<TripStore>().addTrip(
@@ -136,24 +138,26 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
           coverAsset: _coverAsset,
         );
       } catch (error) {
-        showTripError(messenger, error);
+        showTripError(messenger, error, colorScheme: colorScheme);
         return;
       }
+      showTripSuccess(messenger, 'Trip created.', colorScheme: colorScheme);
       if (mounted) Navigator.pop(context, tripId);
     } finally {
-      _submitting = false;
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
   void _openGroups() {
-    context.read<DemoSession>().selectTab(AppMainTab.groups);
+    context.read<SettingsProvider>().selectTab(AppMainTab.groups);
     Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final groups = context.watch<GroupStore>().visibleGroups;
+    final groupStore = context.watch<GroupStore>();
+    final groups = groupStore.visibleGroups;
     final today = context.read<TripStore>().today;
     final firstDate = DateTime(today.year - 1);
     final lastDate = DateTime(today.year + 5, 12, 31);
@@ -176,6 +180,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
               TextFormField(
                 key: const Key('trip-title'),
                 controller: _title,
+                enabled: !_submitting,
                 textInputAction: TextInputAction.next,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(labelText: 'Trip title'),
@@ -183,7 +188,25 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                     (value ?? '').trim().isEmpty ? 'Enter a trip title' : null,
               ),
               const SizedBox(height: AppSpacing.md),
-              if (groups.isEmpty)
+              if (groupStore.isLoading && groups.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(AppSpacing.lg),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                )
+              else if (groupStore.errorMessage != null && groups.isEmpty)
+                Card(
+                  child: AsyncStateView(
+                    isLoading: false,
+                    errorMessage: groupStore.errorMessage,
+                    isEmpty: true,
+                    emptyMessage: '',
+                    onRetry: groupStore.retry,
+                    builder: (_) => const SizedBox.shrink(),
+                  ),
+                )
+              else if (groups.isEmpty)
                 _NoGroups(onOpenGroups: _openGroups)
               else
                 DropdownButtonFormField<String>(
@@ -205,10 +228,12 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                         ),
                       ),
                   ],
-                  onChanged: (value) => setState(() {
-                    _groupId = value;
-                    _groupError = null;
-                  }),
+                  onChanged: _submitting
+                      ? null
+                      : (value) => setState(() {
+                          _groupId = value;
+                          _groupError = null;
+                        }),
                   validator: (value) =>
                       _groupError ??
                       (value == null ? 'Select a travel group' : null),
@@ -268,9 +293,11 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                       child: Text('$code (${TripFormat.currencySymbol(code)})'),
                     ),
                 ],
-                onChanged: (value) {
-                  if (value != null) setState(() => _currency = value);
-                },
+                onChanged: _submitting
+                    ? null
+                    : (value) {
+                        if (value != null) setState(() => _currency = value);
+                      },
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
@@ -281,8 +308,23 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
               ),
               const SizedBox(height: AppSpacing.xl),
               FilledButton(
-                onPressed: groups.isEmpty ? null : _submit,
-                child: const Text('Create Trip'),
+                onPressed: groups.isEmpty || _submitting ? null : _submit,
+                child: _submitting
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: theme.colorScheme.onPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          const Text('Creating Trip...'),
+                        ],
+                      )
+                    : const Text('Create Trip'),
               ),
             ],
           ),

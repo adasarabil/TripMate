@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
-import '../../data/demo_models.dart';
-import '../../services/service_exception.dart';
+import '../../data/user_store.dart';
+import '../../ui/app_feedback.dart';
 import '../trips/trip_format.dart';
 
 /// Shared formatting and small widgets of the expense screens.
@@ -41,15 +42,24 @@ abstract final class ExpenseFormat {
   }
 }
 
-/// "Naz" for a current or former member, or a readable fallback.
-String memberName(String userId) {
-  final user = demoUsers[userId];
-  if (user == null) return 'Former member';
-  return user.displayName.split(' ').first;
+/// First name for [userId] from [UserStore], or `'Former member'` if missing.
+String memberName(
+  BuildContext context,
+  String userId, {
+  bool listen = true,
+}) {
+  final store = listen
+      ? context.watch<UserStore>()
+      : context.read<UserStore>();
+  return store.firstNameOf(userId);
 }
 
-String memberInitial(String userId) {
-  final name = memberName(userId);
+String memberInitial(
+  BuildContext context,
+  String userId, {
+  bool listen = true,
+}) {
+  final name = memberName(context, userId, listen: listen);
   return name.isEmpty ? '?' : name.characters.first.toUpperCase();
 }
 
@@ -73,7 +83,7 @@ class MemberAvatar extends StatelessWidget {
         ),
         alignment: Alignment.center,
         child: Text(
-          memberInitial(userId),
+          memberInitial(context, userId),
           style: TextStyle(fontSize: radius * 0.85),
         ),
       ),
@@ -82,16 +92,29 @@ class MemberAvatar extends StatelessWidget {
 }
 
 /// Message to show when an expense write fails.
-String expenseErrorMessage(Object error) => error is DataServiceException
-    ? error.message
-    : 'Something went wrong. Please try again.';
+String expenseErrorMessage(Object error) => appErrorMessage(error);
 
-/// Shows [error] in a SnackBar via a pre-captured [ScaffoldMessengerState].
-void showExpenseError(ScaffoldMessengerState messenger, Object error) {
-  if (!messenger.mounted) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(expenseErrorMessage(error))));
+/// Shows [error] in an error SnackBar via a pre-captured [ScaffoldMessengerState].
+void showExpenseError(
+  ScaffoldMessengerState messenger,
+  Object error, {
+  ColorScheme? colorScheme,
+}) {
+  showAppSnackBarOn(
+    messenger,
+    expenseErrorMessage(error),
+    isError: true,
+    colorScheme: colorScheme,
+  );
+}
+
+/// Shows a confirmation SnackBar via a pre-captured [ScaffoldMessengerState].
+void showExpenseSuccess(
+  ScaffoldMessengerState messenger,
+  String message, {
+  ColorScheme? colorScheme,
+}) {
+  showAppSnackBarOn(messenger, message, colorScheme: colorScheme);
 }
 
 /// Small uppercase heading such as "EXPENSES" or "BALANCES".

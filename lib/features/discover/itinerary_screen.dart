@@ -2,11 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
 import '../../data/places_store.dart' show PlacesStore;
 import '../../data/trip_store.dart';
-import '../../models/activity.dart';
+import '../../models/models.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import 'discover_common.dart';
 
 class ItineraryScreen extends StatefulWidget {
@@ -78,7 +78,21 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final trip = context.select((TripStore store) => store.byId(_tripId));
+    final tripStore = context.watch<TripStore>();
+    final trip = tripStore.byId(_tripId);
+    if (trip == null && (tripStore.isLoading || tripStore.errorMessage != null)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Itinerary')),
+        body: AsyncStateView(
+          isLoading: tripStore.isLoading,
+          errorMessage: tripStore.errorMessage,
+          isEmpty: true,
+          emptyMessage: 'This city stop is no longer part of the trip.',
+          onRetry: tripStore.retryTrips,
+          builder: (_) => const SizedBox.shrink(),
+        ),
+      );
+    }
     final stop = findStop(trip, _stopId);
     if (stop == null) {
       return const UnavailableScreen(
@@ -141,24 +155,25 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            if (error != null)
-              DiscoverErrorState(
-                message: error,
-                onRetry: () => store.retryActivities(_tripId),
-              )
-            else if (store.isActivitiesLoading(_tripId))
-              const DiscoverLoadingState()
-            else if (activities.isEmpty)
-              const DiscoverEmptyState(
-                message: 'No activities for this day yet. Add one with +.',
-              )
-            else
-              for (final activity in activities)
-                _ActivityCard(
-                  key: ValueKey(activity.id),
-                  activity: activity,
-                  onRemove: () => _removeActivity(activity),
-                ),
+            AsyncStateView(
+              isLoading: store.isActivitiesLoading(_tripId),
+              errorMessage: error,
+              isEmpty: activities.isEmpty,
+              emptyMessage: 'No activities for this day yet. Add one with +.',
+              onRetry: () => store.retryActivities(_tripId),
+              builder: (_) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final activity in activities)
+                    _ActivityCard(
+                      key: ValueKey(activity.id),
+                      activity: activity,
+                      onRemove: () => _removeActivity(activity),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(height: AppSpacing.sm),
             OutlinedButton.icon(
               onPressed: () => Navigator.pushNamed<void>(

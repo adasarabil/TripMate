@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/demo_models.dart';
-import '../../models/place_type.dart';
-import '../../services/service_exception.dart';
+import '../../models/models.dart';
+import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/app_widgets.dart';
 
@@ -194,54 +193,6 @@ Future<bool> confirmRemoval(BuildContext context, String name) async {
   return confirmed == true && context.mounted;
 }
 
-/// Spinner shown while Discover data is loading.
-class DiscoverLoadingState extends StatelessWidget {
-  const DiscoverLoadingState({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
-      child: Center(child: CircularProgressIndicator()),
-    );
-  }
-}
-
-/// Error message with a retry button, shown when loading fails.
-class DiscoverErrorState extends StatelessWidget {
-  const DiscoverErrorState({
-    super.key,
-    required this.message,
-    required this.onRetry,
-  });
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-      child: Column(
-        children: [
-          Icon(Icons.cloud_off_outlined, color: theme.colorScheme.error),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
-        ],
-      ),
-    );
-  }
-}
-
 /// Runs a save or delete and shows a SnackBar with [success] or with the
 /// error message. Returns whether the action worked.
 Future<bool> runWithFeedback(
@@ -250,22 +201,18 @@ Future<bool> runWithFeedback(
   required String success,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  void show(String message) {
-    if (!messenger.mounted) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
+  final colorScheme = Theme.of(context).colorScheme;
 
   try {
     await action();
-    show(success);
+    showAppSnackBarOn(messenger, success, colorScheme: colorScheme);
     return true;
   } catch (error) {
-    show(
-      error is DataServiceException
-          ? error.message
-          : 'Something went wrong. Please try again.',
+    showAppSnackBarOn(
+      messenger,
+      appErrorMessage(error),
+      isError: true,
+      colorScheme: colorScheme,
     );
     return false;
   }

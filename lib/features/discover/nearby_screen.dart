@@ -2,13 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
 import '../../data/places_store.dart' show PlacesStore;
 import '../../data/trip_store.dart';
-import '../../models/nearby_place.dart';
-import '../../models/place_log.dart';
-import '../../models/place_type.dart';
+import '../../data/user_store.dart';
+import '../../models/models.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import 'discover_common.dart';
 
 class NearbyScreen extends StatefulWidget {
@@ -23,6 +22,7 @@ class NearbyScreen extends StatefulWidget {
 class _NearbyScreenState extends State<NearbyScreen> {
   PlaceType? _type;
   String? _requestedCityKey;
+  final Set<String> _requestedAuthors = {};
 
   @override
   void initState() {
@@ -63,10 +63,40 @@ class _NearbyScreenState extends State<NearbyScreen> {
     });
   }
 
+  void _ensureAuthors(Iterable<PlaceLog?> logs) {
+    final userStore = context.read<UserStore>();
+    final missing = <String>[
+      for (final log in logs)
+        if (log != null &&
+            log.authorId.isNotEmpty &&
+            userStore.byId(log.authorId) == null &&
+            _requestedAuthors.add(log.authorId))
+          log.authorId,
+    ];
+    if (missing.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<UserStore>().ensureLoaded(missing);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final args = widget.args;
-    final trip = context.select((TripStore store) => store.byId(args.tripId));
+    final tripStore = context.watch<TripStore>();
+    final trip = tripStore.byId(args.tripId);
+    if (trip == null && (tripStore.isLoading || tripStore.errorMessage != null)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Nearby')),
+        body: AsyncStateView(
+          isLoading: tripStore.isLoading,
+          errorMessage: tripStore.errorMessage,
+          isEmpty: true,
+          emptyMessage: 'This city stop is no longer part of the trip.',
+          onRetry: tripStore.retryTrips,
+          builder: (_) => const SizedBox.shrink(),
+        ),
+      );
+    }
     final stop = findStop(trip, args.stopId);
     if (stop == null) {
       return const UnavailableScreen(
@@ -77,6 +107,9 @@ class _NearbyScreenState extends State<NearbyScreen> {
     final store = context.watch<PlacesStore>();
     final error = store.nearbyError(stop.name);
     final places = store.nearbyForCity(stop.name, type: _type);
+    _ensureAuthors([
+      for (final place in places) store.logForPlace(args.tripId, place.id),
+    ]);
     final theme = Theme.of(context);
     final meta = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -128,31 +161,32 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 style: meta,
               ),
               const SizedBox(height: AppSpacing.md),
-              if (error != null)
-                DiscoverErrorState(
-                  message: error,
-                  onRetry: () => store.retryNearby(stop.name),
-                )
-              else if (store.isNearbyLoading(stop.name))
-                const DiscoverLoadingState()
-              else if (places.isEmpty)
-                DiscoverEmptyState(
-                  message: _type == null
-                      ? 'No recommendations for ${stop.name} yet.'
-                      : 'No ${_type!.label.toLowerCase()} places nearby.',
-                )
-              else
-                for (final place in places)
-                  _NearbyCard(
-                    key: ValueKey(place.id),
-                    place: place,
-                    log: store.logForPlace(args.tripId, place.id),
-                    onLog: () => Navigator.pushNamed<Object?>(
-                      context,
-                      AppRoute.addPlaceLog,
-                      arguments: PlaceFormArgs(args.tripId, stop.id, place),
-                    ),
-                  ),
+              AsyncStateView(
+                isLoading: store.isNearbyLoading(stop.name),
+                errorMessage: error,
+                isEmpty: places.isEmpty,
+                emptyMessage: _type == null
+                    ? 'No recommendations for ${stop.name} yet.'
+                    : 'No ${_type!.label.toLowerCase()} places nearby.',
+                onRetry: () => store.retryNearby(stop.name),
+                builder: (_) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final place in places)
+                      _NearbyCard(
+                        key: ValueKey(place.id),
+                        place: place,
+                        log: store.logForPlace(args.tripId, place.id),
+                        onLog: () => Navigator.pushNamed<Object?>(
+                          context,
+                          AppRoute.addPlaceLog,
+                          arguments: PlaceFormArgs(args.tripId, stop.id, place),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ],
         ),
@@ -182,7 +216,7 @@ class _NearbyCard extends StatelessWidget {
     final logged = log;
     final author = logged == null
         ? null
-        : demoUsers[logged.authorId]?.displayName.split(' ').first;
+        : context.watch<UserStore>().firstNameOf(logged.authorId, fallback: '');
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Card(
@@ -210,7 +244,7 @@ class _NearbyCard extends StatelessWidget {
                     if (logged != null)
                       Text(
                         '${'★' * logged.rating} logged'
-                        '${author == null ? '' : ' by $author'}',
+                        '${author == null || author.isEmpty ? '' : ' by $author'}',
                         style: meta,
                       ),
                   ],

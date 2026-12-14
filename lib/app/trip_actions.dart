@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/trip_store.dart';
-import '../features/trips/trip_feedback.dart';
 import '../models/models.dart';
+import '../ui/app_feedback.dart';
 
 Future<bool> confirmTripRemoval(BuildContext context, Trip trip) async {
   final confirmed = await showDialog<bool>(
@@ -26,10 +26,25 @@ Future<bool> confirmTripRemoval(BuildContext context, Trip trip) async {
   if (confirmed != true || !context.mounted) return false;
 
   final messenger = ScaffoldMessenger.of(context);
+  final colorScheme = Theme.of(context).colorScheme;
+  final store = context.read<TripStore>();
   try {
-    return await context.read<TripStore>().removeTrip(trip.id);
+    final removed = await store.removeTrip(trip.id);
+    if (removed) {
+      showAppSnackBarOn(
+        messenger,
+        'Removed “${trip.title}”.',
+        colorScheme: colorScheme,
+      );
+    }
+    return removed;
   } catch (error) {
-    showTripError(messenger, error);
+    showAppSnackBarOn(
+      messenger,
+      appErrorMessage(error),
+      isError: true,
+      colorScheme: colorScheme,
+    );
     return false;
   }
 }

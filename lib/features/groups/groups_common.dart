@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/demo_models.dart';
-import '../../services/service_exception.dart';
+import '../../models/models.dart';
+import '../../ui/app_feedback.dart';
 
 /// Square thumbnail with the first letter of a name.
 class InitialThumb extends StatelessWidget {
@@ -36,7 +36,7 @@ class InitialThumb extends StatelessWidget {
 /// Text for a failed group action: the service message when there is one,
 /// otherwise [fallback].
 String groupErrorMessage(Object error, String fallback) =>
-    error is DataServiceException ? error.message : fallback;
+    appErrorMessage(error, fallback: fallback);
 
 String memberLabel(int count) => '$count ${count == 1 ? 'member' : 'members'}';
 

@@ -8,6 +8,7 @@ import '../features/discover/step22_discover.dart' as discover;
 import '../features/expenses/step22_expenses.dart' as expenses;
 import '../features/trips/step22_trips.dart' as trips;
 import '../ui/app_theme.dart';
+import '../ui/async_state_view.dart';
 import 'step22_routes.dart';
 import 'trip_actions.dart';
 
@@ -50,8 +51,28 @@ class _TripDetailShellState extends State<TripDetailShell> {
   @override
   Widget build(BuildContext context) {
     final tripId = widget.tripId;
-    final trip = context.select((TripStore store) => store.byId(tripId));
+    final tripState = context.select(
+      (TripStore store) => (
+        trip: store.byId(tripId),
+        isLoading: store.isLoading,
+        error: store.errorMessage,
+      ),
+    );
+    final trip = tripState.trip;
     if (trip == null) {
+      if (tripState.isLoading || tripState.error != null) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Trip')),
+          body: AsyncStateView(
+            isLoading: tripState.isLoading,
+            errorMessage: tripState.error,
+            isEmpty: true,
+            emptyMessage: 'This trip could not be found.',
+            onRetry: () => context.read<TripStore>().retryTrips(),
+            builder: (_) => const SizedBox.shrink(),
+          ),
+        );
+      }
       return const UnavailableScreen(message: 'This trip could not be found.');
     }
 

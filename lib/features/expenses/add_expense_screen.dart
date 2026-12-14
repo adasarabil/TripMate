@@ -1,14 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../app/demo_session.dart';
 import '../../app/step22_routes.dart';
-import '../../data/demo_models.dart';
+import '../../data/auth_provider.dart';
 import '../../data/expense_store.dart' show ExpenseStore;
 import '../../data/group_store.dart';
 import '../../data/trip_store.dart';
-import '../../models/expense.dart';
+import '../../data/user_store.dart';
+import '../../models/models.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/async_state_view.dart';
 import '../trips/trip_format.dart';
 import 'expenses_common.dart';
 
@@ -24,6 +25,8 @@ class AddExpenseScreen extends StatefulWidget {
 }
 
 class _AddExpenseScreenState extends State<AddExpenseScreen> {
+  final Set<String> _requestedUserIds = {};
+
   @override
   void initState() {
     super.initState();
@@ -42,20 +45,60 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     });
   }
 
+  void _ensureUsers(List<String> memberIds) {
+    final userStore = context.read<UserStore>();
+    final missing = <String>[
+      for (final id in memberIds)
+        if (id.isNotEmpty &&
+            userStore.byId(id) == null &&
+            _requestedUserIds.add(id))
+          id,
+    ];
+    if (missing.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<UserStore>().ensureLoaded(missing);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final trip = context.read<TripStore>().byId(widget.tripId);
+    final title = widget.expenseId != null ? 'Edit Expense' : 'Add Expense';
+    final tripStore = context.watch<TripStore>();
+    final trip = tripStore.byId(widget.tripId);
     if (trip == null) {
+      if (tripStore.isLoading || tripStore.errorMessage != null) {
+        return Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: AsyncStateView(
+            isLoading: tripStore.isLoading,
+            errorMessage: tripStore.errorMessage,
+            isEmpty: true,
+            emptyMessage: 'This trip could not be found.',
+            onRetry: tripStore.retryTrips,
+            builder: (_) => const SizedBox.shrink(),
+          ),
+        );
+      }
       return const UnavailableScreen(message: 'This trip could not be found.');
     }
+
+    final expenseStore = context.watch<ExpenseStore>();
     Expense? existing;
     if (widget.expenseId != null) {
-      final store = context.watch<ExpenseStore>();
-      existing = store.expenseById(widget.tripId, widget.expenseId!);
+      existing = expenseStore.expenseById(widget.tripId, widget.expenseId!);
       if (existing == null) {
-        if (store.isLoading(widget.tripId)) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+        if (expenseStore.isLoading(widget.tripId) ||
+            expenseStore.errorMessage(widget.tripId) != null) {
+          return Scaffold(
+            appBar: AppBar(title: Text(title)),
+            body: AsyncStateView(
+              isLoading: expenseStore.isLoading(widget.tripId),
+              errorMessage: expenseStore.errorMessage(widget.tripId),
+              isEmpty: true,
+              emptyMessage: 'This expense could not be found.',
+              onRetry: () => expenseStore.retry(widget.tripId),
+              builder: (_) => const SizedBox.shrink(),
+            ),
           );
         }
         return const UnavailableScreen(
@@ -63,10 +106,28 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         );
       }
     }
-    final group = context.read<GroupStore>().byId(trip.groupId);
+
+    final groupStore = context.watch<GroupStore>();
+    final group = groupStore.byId(trip.groupId);
+    if (group == null &&
+        trip.memberIds.isEmpty &&
+        (groupStore.isLoading || groupStore.errorMessage != null)) {
+      return Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: AsyncStateView(
+          isLoading: groupStore.isLoading,
+          errorMessage: groupStore.errorMessage,
+          isEmpty: true,
+          emptyMessage: 'Could not load group members.',
+          onRetry: groupStore.retry,
+          builder: (_) => const SizedBox.shrink(),
+        ),
+      );
+    }
+
     final memberIds = <String>[
-      for (final id in group?.memberIds ?? const <String>[])
-        if (demoUsers.containsKey(id)) id,
+      for (final id in group?.memberIds ?? trip.memberIds)
+        if (id.trim().isNotEmpty) id,
     ];
     if (existing != null) {
       for (final id in [
@@ -78,11 +139,19 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         }
       }
     }
+    _ensureUsers(memberIds);
+    // Watch UserStore so newly fetched member names update the form live.
+    context.watch<UserStore>();
+
+    final currentUserId = context.select(
+      (AuthProvider auth) => auth.currentUid ?? '',
+    );
+
     return _AddExpenseForm(
-      key: ValueKey(existing?.id ?? 'new-expense'),
+      key: ValueKey('${existing?.id ?? 'new-expense'}:${memberIds.join(',')}'),
       trip: trip,
       memberIds: memberIds,
-      currentUserId: context.read<DemoSession>().currentUserId,
+      currentUserId: currentUserId,
       existing: existing,
     );
   }
@@ -204,7 +273,7 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
 
   /// "€0.01 doesn't split evenly: Ada pays one extra cent." — shown in
   /// Equal mode so it is clear who absorbs the rounding.
-  String? get _leftoverNote {
+  String? _leftoverNote(BuildContext context) {
     final amount = _amountMinor;
     if (_split != SplitType.equal || amount == null || amount <= 0) {
       return null;
@@ -214,7 +283,7 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
         if (_included.contains(id)) id,
     ]);
     if (payers.isEmpty) return null;
-    final names = [for (final id in payers) memberName(id)];
+    final names = [for (final id in payers) memberName(context, id)];
     final who = names.length == 1
         ? names.single
         : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
@@ -248,22 +317,24 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
     final shares = _split == SplitType.equal ? _equalShares : _customShares!;
     final description = _description.text.trim();
     final existing = widget.existing;
+    final payerName = memberName(context, _payer!, listen: false);
     final confirmed = await confirmTripAction(
       context,
       title: _isEditing ? 'Update expense?' : 'Save expense?',
       message: _isEditing
           ? 'Update “$description” for '
                 '${ExpenseFormat.money(amount, _currency)}, '
-                'paid by ${memberName(_payer!)}?'
+                'paid by $payerName?'
           : 'Add “$description” for '
                 '${ExpenseFormat.money(amount, _currency)}, '
-                'paid by ${memberName(_payer!)}?',
+                'paid by $payerName?',
       confirmLabel: 'Save',
     );
     if (!confirmed || !mounted || _saving) return;
-    _saving = true;
+    setState(() => _saving = true);
     final store = context.read<ExpenseStore>();
     final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     try {
       if (existing != null) {
         await store.updateExpense(
@@ -286,10 +357,15 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
         );
       }
     } catch (error) {
-      _saving = false;
-      showExpenseError(messenger, error);
+      if (mounted) setState(() => _saving = false);
+      showExpenseError(messenger, error, colorScheme: colorScheme);
       return;
     }
+    showExpenseSuccess(
+      messenger,
+      existing != null ? 'Expense updated.' : 'Expense saved.',
+      colorScheme: colorScheme,
+    );
     if (mounted) Navigator.pop(context);
   }
 
@@ -299,6 +375,7 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
     final symbol = TripFormat.currencySymbol(_currency).trim();
     final noMembers = widget.memberIds.isEmpty;
     final splitError = _splitError;
+    final leftoverNote = _leftoverNote(context);
 
     return Scaffold(
       appBar: AppBar(title: Text(_isEditing ? 'Edit Expense' : 'Add Expense')),
@@ -318,6 +395,7 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
               TextFormField(
                 key: const Key('expense-description'),
                 controller: _description,
+                enabled: !_saving,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Description',
@@ -335,6 +413,7 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
                     child: TextFormField(
                       key: const Key('expense-amount'),
                       controller: _amount,
+                      enabled: !_saving,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
@@ -357,12 +436,12 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
                           DropdownMenuItem(
                             value: id,
                             child: Text(
-                              memberName(id),
+                              memberName(context, id),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                       ],
-                      onChanged: noMembers
+                      onChanged: noMembers || _saving
                           ? null
                           : (id) => setState(() => _payer = id),
                       validator: (id) => id == null ? 'Choose who paid' : null,
@@ -376,13 +455,22 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
               SegmentedButton<SplitType>(
                 showSelectedIcon: false,
                 expandedInsets: EdgeInsets.zero,
-                segments: const [
-                  ButtonSegment(value: SplitType.equal, label: Text('Equal')),
-                  ButtonSegment(value: SplitType.custom, label: Text('Custom')),
+                segments: [
+                  ButtonSegment(
+                    value: SplitType.equal,
+                    enabled: !_saving,
+                    label: const Text('Equal'),
+                  ),
+                  ButtonSegment(
+                    value: SplitType.custom,
+                    enabled: !_saving,
+                    label: const Text('Custom'),
+                  ),
                 ],
                 selected: {_split},
-                onSelectionChanged: (selection) =>
-                    setState(() => _split = selection.first),
+                onSelectionChanged: _saving
+                    ? null
+                    : (selection) => setState(() => _split = selection.first),
               ),
               const SizedBox(height: AppSpacing.md),
               if (noMembers)
@@ -395,11 +483,11 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
                 )
               else
                 for (final id in widget.memberIds) _memberRow(context, id),
-              if (_leftoverNote case final note?)
+              if (leftoverNote != null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.xs),
                   child: Text(
-                    note,
+                    leftoverNote,
                     key: const Key('expense-leftover-note'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -420,8 +508,23 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
                 ),
               const SizedBox(height: AppSpacing.xl),
               FilledButton(
-                onPressed: noMembers ? null : _save,
-                child: Text(_isEditing ? 'Save Changes' : 'Save Expense'),
+                onPressed: noMembers || _saving ? null : _save,
+                child: _saving
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: theme.colorScheme.onPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          const Text('Saving...'),
+                        ],
+                      )
+                    : Text(_isEditing ? 'Save Changes' : 'Save Expense'),
               ),
             ],
           ),
@@ -432,7 +535,8 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
 
   Widget _memberRow(BuildContext context, String id) {
     final theme = Theme.of(context);
-    final name = Text(memberName(id), overflow: TextOverflow.ellipsis);
+    final label = memberName(context, id);
+    final name = Text(label, overflow: TextOverflow.ellipsis);
     if (_split == SplitType.equal) {
       final share = _equalShares[id];
       return CheckboxListTile(
@@ -440,13 +544,15 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
         contentPadding: EdgeInsets.zero,
         dense: true,
         value: _included.contains(id),
-        onChanged: (checked) => setState(() {
-          if (checked == true) {
-            _included.add(id);
-          } else {
-            _included.remove(id);
-          }
-        }),
+        onChanged: _saving
+            ? null
+            : (checked) => setState(() {
+                if (checked == true) {
+                  _included.add(id);
+                } else {
+                  _included.remove(id);
+                }
+              }),
         secondary: MemberAvatar(id),
         title: Row(
           children: [
@@ -483,10 +589,11 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
           SizedBox(
             width: 110,
             child: Semantics(
-              label: 'Share of ${memberName(id)}',
+              label: 'Share of $label',
               child: TextFormField(
                 key: Key('expense-share-$id'),
                 controller: _shares[id],
+                enabled: !_saving,
                 textAlign: TextAlign.end,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
