@@ -507,7 +507,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Add Expense'), findsOneWidget);
+        expect(find.text('Edit Expense'), findsOneWidget);
+        expect(find.text('Dinner in Rome'), findsOneWidget);
 
         navigator.currentState!.pop();
         await tester.pumpAndSettle();
