@@ -6,7 +6,6 @@ import '../models/transport_option.dart';
 import '../services/in_memory_trip_service.dart';
 import '../services/service_exception.dart';
 import '../services/trip_service.dart';
-import 'demo_fixtures.dart';
 import 'demo_models.dart';
 
 export '../models/transport_option.dart';
@@ -38,7 +37,9 @@ class TripStore extends ChangeNotifier {
   /// User the in-memory sample data is shown for.
   static const demoUserId = 'ada';
 
-  static DateTime _demoNow() => DemoFixtures.today;
+  /// Fixed day the sample trips are shown on: the Interrail trip is
+  /// upcoming and the Balkan tour is in the past.
+  static DateTime _demoNow() => DateTime(2027, 7);
 
   final TripService _service;
   final bool _demoMode;

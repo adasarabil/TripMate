@@ -11,7 +11,7 @@ const _failure = DataServiceException('Service is down.');
 /// A store bound to Ada's trips and the Interrail transport options, after
 /// the first lists have arrived.
 Future<TripStore> _bound(FakeTripService service, {String uid = 'ada'}) async {
-  final store = TripStore(service: service, now: () => DateTime(2026, 7, 1));
+  final store = TripStore(service: service, now: () => DateTime(2027, 7, 1));
   addTearDown(store.dispose);
   store
     ..bindUser(uid)
@@ -52,7 +52,7 @@ void main() {
         final trip = store.byId(_trip)!;
         expect(trip.stops.map((s) => s.id), ['venice', 'rome', 'florence']);
         // Dates are not rewritten by a reorder.
-        expect(trip.stops.first.arrival, DateTime(2026, 7, 16));
+        expect(trip.stops.first.arrival, DateTime(2027, 7, 16));
 
         final summary = store.routeSummary(_trip);
         expect(summary.legCount, 2);
@@ -74,7 +74,7 @@ void main() {
           company: 'Regional',
           priceMinor: 1500,
           durationMinutes: 210,
-          departure: DateTime(2026, 7, 14, 6),
+          departure: DateTime(2027, 7, 14, 6),
         );
         expect(id, isNotNull);
         expect(store.cheapestForLeg(_trip, 'rome', 'florence')?.id, id);
@@ -100,7 +100,7 @@ void main() {
         company: 'Same price',
         priceMinor: 1900,
         durationMinutes: 100,
-        departure: DateTime(2026, 7, 14, 7),
+        departure: DateTime(2027, 7, 14, 7),
       );
       expect(
         store.cheapestForLeg(_trip, 'rome', 'florence')?.id,
@@ -123,7 +123,7 @@ void main() {
         company: 'X',
         priceMinor: price,
         durationMinutes: min,
-        departure: DateTime(2026, 7, 14),
+        departure: DateTime(2027, 7, 14),
       );
       expect(await add('rome', 'venice'), isNull);
       expect(await add('florence', 'rome'), isNull);
@@ -152,8 +152,8 @@ void main() {
       final id = await store.saveStop(
         _trip,
         name: ' Milan ',
-        arrival: DateTime(2026, 7, 18),
-        departure: DateTime(2026, 7, 19),
+        arrival: DateTime(2027, 7, 18),
+        departure: DateTime(2027, 7, 19),
         hotelName: 'Milano Inn',
         hotelAddress: 'Milan, Italy',
       );
@@ -164,8 +164,8 @@ void main() {
         _trip,
         stopId: 'rome',
         name: 'Roma',
-        arrival: DateTime(2026, 7, 12),
-        departure: DateTime(2026, 7, 13),
+        arrival: DateTime(2027, 7, 12),
+        departure: DateTime(2027, 7, 13),
         hotelName: 'Hotel Roma',
         hotelAddress: 'Rome, Italy',
       );
@@ -181,8 +181,8 @@ void main() {
           _trip,
           stopId: 'nowhere',
           name: 'X',
-          arrival: DateTime(2026, 7, 12),
-          departure: DateTime(2026, 7, 13),
+          arrival: DateTime(2027, 7, 12),
+          departure: DateTime(2027, 7, 13),
           hotelName: '',
           hotelAddress: '',
         ),
@@ -196,15 +196,15 @@ void main() {
         title: '  Lisbon  ',
         groupId: 'interrail-gang',
         memberIds: const ['naz', 'ata'],
-        start: DateTime(2026, 8, 1),
-        end: DateTime(2026, 8, 5),
+        start: DateTime(2027, 8, 1),
+        end: DateTime(2027, 8, 5),
         currencyCode: 'USD',
       );
       final b = await store.addTrip(
         title: 'Lisbon',
         groupId: 'interrail-gang',
-        start: DateTime(2026, 8, 1),
-        end: DateTime(2026, 8, 5),
+        start: DateTime(2027, 8, 1),
+        end: DateTime(2027, 8, 5),
         currencyCode: 'EUR',
       );
       expect(a, isNot(b));
@@ -227,8 +227,8 @@ void main() {
       await store.addTrip(
         title: 'Lisbon',
         groupId: 'interrail-gang',
-        start: DateTime(2026, 8, 1),
-        end: DateTime(2026, 8, 5),
+        start: DateTime(2027, 8, 1),
+        end: DateTime(2027, 8, 5),
         currencyCode: 'EUR',
       );
       expect(store.trips[2].title, 'Lisbon');
@@ -293,23 +293,23 @@ void main() {
       final tripId = await first.addTrip(
         title: 'Lisbon',
         groupId: 'interrail-gang',
-        start: DateTime(2026, 8, 1),
-        end: DateTime(2026, 8, 5),
+        start: DateTime(2027, 8, 1),
+        end: DateTime(2027, 8, 5),
         currencyCode: 'EUR',
       );
       await first.saveStop(
         tripId,
         name: 'Lisbon',
-        arrival: DateTime(2026, 8, 1),
-        departure: DateTime(2026, 8, 3),
+        arrival: DateTime(2027, 8, 1),
+        departure: DateTime(2027, 8, 3),
         hotelName: 'Lisboa Inn',
         hotelAddress: 'Lisbon, Portugal',
       );
       await first.saveStop(
         tripId,
         name: 'Porto',
-        arrival: DateTime(2026, 8, 3),
-        departure: DateTime(2026, 8, 5),
+        arrival: DateTime(2027, 8, 3),
+        departure: DateTime(2027, 8, 5),
         hotelName: 'Porto Inn',
         hotelAddress: 'Porto, Portugal',
       );
@@ -323,7 +323,7 @@ void main() {
         company: 'CP',
         priceMinor: 2500,
         durationMinutes: 170,
-        departure: DateTime(2026, 8, 3, 9),
+        departure: DateTime(2027, 8, 3, 9),
       );
       await first.removeTrip('balkan-tour');
       first.clear(); // the app is closed
@@ -393,8 +393,8 @@ void main() {
         store.addTrip(
           title: 'Lisbon',
           groupId: 'interrail-gang',
-          start: DateTime(2026, 8, 1),
-          end: DateTime(2026, 8, 5),
+          start: DateTime(2027, 8, 1),
+          end: DateTime(2027, 8, 5),
           currencyCode: 'EUR',
         ),
         throwsA(same(_failure)),
@@ -403,8 +403,8 @@ void main() {
         store.saveStop(
           _trip,
           name: 'Milan',
-          arrival: DateTime(2026, 7, 18),
-          departure: DateTime(2026, 7, 19),
+          arrival: DateTime(2027, 7, 18),
+          departure: DateTime(2027, 7, 19),
           hotelName: '',
           hotelAddress: '',
         ),

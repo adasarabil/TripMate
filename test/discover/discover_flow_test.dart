@@ -268,8 +268,8 @@ void main() {
     final stopId = (await trips.saveStop(
       _trip,
       name: 'Unknown City',
-      arrival: DateTime(2026, 7, 12),
-      departure: DateTime(2026, 7, 13),
+      arrival: DateTime(2027, 7, 12),
+      departure: DateTime(2027, 7, 13),
       hotelName: '',
       hotelAddress: '',
     ))!;

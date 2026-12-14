@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../data/demo_fixtures.dart';
+import '../data/demo_seed_data.dart';
 import '../models/city_stop.dart';
 import '../models/transport_option.dart';
 import '../models/trip.dart';
@@ -24,9 +24,15 @@ class InMemoryTripService implements TripService {
   }) : _trips = List.of(trips),
        _options = List.of(options);
 
-  /// Starts with the sample trips, each shared with the members of its
-  /// sample group, and their sample transport options.
-  InMemoryTripService.seeded() : this(trips: seedTrips, options: seedOptions);
+  /// Starts with the sample trips and transport options from
+  /// [DemoSeedData].
+  InMemoryTripService.seeded()
+    : this(
+        trips: DemoSeedData.trips.map(Trip.fromJson).toList(),
+        options: DemoSeedData.transportOptions
+            .map(TransportOption.fromJson)
+            .toList(),
+      );
 
   final List<Trip> _trips;
   final List<TransportOption> _options;
@@ -190,97 +196,4 @@ class InMemoryTripService implements TripService {
     } while (isTaken(id));
     return id;
   }
-
-  /// The sample trips, shared with the members of their sample group.
-  static final seedTrips = List<Trip>.unmodifiable([
-    for (final trip in DemoFixtures.trips)
-      trip.copyWith(
-        ownerId: 'ada',
-        memberIds: [
-          for (final group in DemoFixtures.groups)
-            if (group.id == trip.groupId) ...group.memberIds,
-        ],
-      ),
-  ]);
-
-  // Kept on the 2026 demo fixture dates, like the sample activities.
-  static final seedOptions = List<TransportOption>.unmodifiable([
-    TransportOption(
-      id: 'rome-florence-bus',
-      tripId: 'interrail-summer',
-      fromStopId: 'rome',
-      toStopId: 'florence',
-      mode: TransportMode.bus,
-      company: 'FlixBus',
-      priceMinor: 1900,
-      durationMinutes: 195,
-      departure: DateTime(2026, 7, 14, 8, 30),
-    ),
-    TransportOption(
-      id: 'rome-florence-train',
-      tripId: 'interrail-summer',
-      fromStopId: 'rome',
-      toStopId: 'florence',
-      mode: TransportMode.train,
-      company: 'Italo',
-      priceMinor: 2900,
-      durationMinutes: 95,
-      departure: DateTime(2026, 7, 14, 9, 10),
-    ),
-    TransportOption(
-      id: 'rome-florence-flight',
-      tripId: 'interrail-summer',
-      fromStopId: 'rome',
-      toStopId: 'florence',
-      mode: TransportMode.flight,
-      company: 'ITA Airways',
-      priceMinor: 7400,
-      durationMinutes: 65,
-      departure: DateTime(2026, 7, 14, 11, 45),
-    ),
-    TransportOption(
-      id: 'florence-venice-train',
-      tripId: 'interrail-summer',
-      fromStopId: 'florence',
-      toStopId: 'venice',
-      mode: TransportMode.train,
-      company: 'Trenitalia Regionale',
-      priceMinor: 1200,
-      durationMinutes: 125,
-      departure: DateTime(2026, 7, 16, 10, 5),
-    ),
-    TransportOption(
-      id: 'florence-venice-bus',
-      tripId: 'interrail-summer',
-      fromStopId: 'florence',
-      toStopId: 'venice',
-      mode: TransportMode.bus,
-      company: 'FlixBus',
-      priceMinor: 1500,
-      durationMinutes: 180,
-      departure: DateTime(2026, 7, 16, 9, 0),
-    ),
-    TransportOption(
-      id: 'izmir-cesme-bus',
-      tripId: 'weekend-in-izmir',
-      fromStopId: 'izmir',
-      toStopId: 'cesme',
-      mode: TransportMode.bus,
-      company: 'Çeşme Seyahat',
-      priceMinor: 25000,
-      durationMinutes: 75,
-      departure: DateTime(2026, 10, 4, 10, 0),
-    ),
-    TransportOption(
-      id: 'sarajevo-mostar-train',
-      tripId: 'balkan-tour',
-      fromStopId: 'sarajevo',
-      toStopId: 'mostar',
-      mode: TransportMode.train,
-      company: 'ŽFBH',
-      priceMinor: 800,
-      durationMinutes: 125,
-      departure: DateTime(2026, 4, 12, 7, 15),
-    ),
-  ]);
 }

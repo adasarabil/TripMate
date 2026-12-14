@@ -49,7 +49,7 @@ TripStore _store(WidgetTester tester) =>
 
 /// A store on [service] bound the way the app binds it for Ada.
 TripStore _boundStore(FakeTripService service) {
-  final store = TripStore(service: service, now: () => DateTime(2026, 7));
+  final store = TripStore(service: service, now: () => DateTime(2027, 7));
   addTearDown(store.dispose);
   return store
     ..bindUser('ada')
@@ -76,7 +76,7 @@ void main() {
       await _tap(tester, find.text('Interrail Gang').last);
       await _pickDay(tester, find.byKey(const Key('trip-start')), 20);
       await _pickDay(tester, find.byKey(const Key('trip-end')), 18);
-      expect(find.text('20/07/2026'), findsOneWidget);
+      expect(find.text('20/07/2027'), findsOneWidget);
 
       await _tap(tester, _filled('Create Trip'));
       expect(find.text('End date must be after start date'), findsOneWidget);
@@ -97,8 +97,8 @@ void main() {
       final trip = _store(tester).trips
           .singleWhere((trip) => trip.title == 'Lisbon');
       expect(trip.title, 'Lisbon');
-      expect(trip.start, DateTime(2026, 7, 20));
-      expect(trip.end, DateTime(2026, 7, 25));
+      expect(trip.start, DateTime(2027, 7, 20));
+      expect(trip.end, DateTime(2027, 7, 25));
       expect(trip.currencyCode, 'EUR');
 
       // Route tab of the new, empty trip.
