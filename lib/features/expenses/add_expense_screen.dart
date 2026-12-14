@@ -50,11 +50,14 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
     Expense? existing;
     if (widget.expenseId != null) {
-      existing = context.watch<ExpenseStore>().expenseById(
-        widget.tripId,
-        widget.expenseId!,
-      );
+      final store = context.watch<ExpenseStore>();
+      existing = store.expenseById(widget.tripId, widget.expenseId!);
       if (existing == null) {
+        if (store.isLoading(widget.tripId)) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
         return const UnavailableScreen(
           message: 'This expense could not be found.',
         );
