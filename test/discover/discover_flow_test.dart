@@ -264,14 +264,15 @@ void main() {
     addTearDown(tester.view.reset);
 
     final trips = TripStore();
-    final stopId = trips.saveStop(
+    await tester.pump(); // the sample trips arrive
+    final stopId = (await trips.saveStop(
       _trip,
       name: 'Unknown City',
       arrival: DateTime(2026, 7, 12),
       departure: DateTime(2026, 7, 13),
       hotelName: '',
       hotelAddress: '',
-    )!;
+    ))!;
     final places = PlacesStore(service: FakePlacesService.seeded());
     final navigator = GlobalKey<NavigatorState>();
     await tester.pumpWidget(

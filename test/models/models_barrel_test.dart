@@ -41,8 +41,9 @@ void main() {
 
     test(
       'TripStore route legs reference the trip CityStop instances directly',
-      () {
+      () async {
         final store = TripStore();
+        await pumpEventQueue(); // the sample trips arrive
         final trip = store.byId('interrail-summer')!;
         final legs = store.legsOf(trip.id);
 

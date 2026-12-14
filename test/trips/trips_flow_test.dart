@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/main.dart';
+import 'package:tripmate/services/service_exception.dart';
+
+import '../helpers/fake_trip_service.dart';
 
 Finder _filled(String label) => find.widgetWithText(FilledButton, label);
 
@@ -13,11 +16,15 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _openTrips(WidgetTester tester) async {
+Future<void> _openTrips(WidgetTester tester, {TripStore? store}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 780);
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(const TripMateApp());
+  await tester.pumpWidget(
+    store == null
+        ? const TripMateApp()
+        : TripMateApp(key: UniqueKey(), tripStore: store),
+  );
   await _tap(tester, _filled('Log In'));
   await tester.enterText(
     find.byKey(const Key('auth-email')),
@@ -39,6 +46,15 @@ Future<void> _pickDay(WidgetTester tester, Finder field, int day) async {
 
 TripStore _store(WidgetTester tester) =>
     tester.element(find.byType(Scaffold).last).read<TripStore>();
+
+/// A store on [service] bound the way the app binds it for Ada.
+TripStore _boundStore(FakeTripService service) {
+  final store = TripStore(service: service, now: () => DateTime(2026, 7));
+  addTearDown(store.dispose);
+  return store
+    ..bindUser('ada')
+    ..bindTripTransport('interrail-summer');
+}
 
 void main() {
   testWidgets(
@@ -77,7 +93,9 @@ void main() {
       await _tap(tester, _filled('Create Trip'));
       await _tap(tester, _filled('Confirm'));
       expect(_store(tester).trips, hasLength(4));
-      final trip = _store(tester).trips.last;
+      // Trips are listed by start day, so find the new one by title.
+      final trip = _store(tester).trips
+          .singleWhere((trip) => trip.title == 'Lisbon');
       expect(trip.title, 'Lisbon');
       expect(trip.start, DateTime(2026, 7, 20));
       expect(trip.end, DateTime(2026, 7, 25));
@@ -241,6 +259,77 @@ void main() {
 
     await _pickDay(tester, find.byKey(const Key('stop-arrival')), 19);
     expect(find.text('Departure can’t be before arrival'), findsOneWidget);
+  });
+
+  testWidgets('Route changes are still there after the app restarts', (
+    tester,
+  ) async {
+    final service = FakeTripService.seeded();
+    await _openTrips(tester, store: _boundStore(service));
+    await _tap(tester, find.text('Interrail Summer'));
+    await _tap(tester, find.widgetWithText(OutlinedButton, 'Add city'));
+    await tester.enterText(find.byKey(const Key('stop-city')), 'Milan');
+    await tester.enterText(
+      find.byKey(const Key('stop-hotel-name')),
+      'Milano Inn',
+    );
+    await _pickDay(tester, find.byKey(const Key('stop-arrival')), 18);
+    await _pickDay(tester, find.byKey(const Key('stop-departure')), 19);
+    await _tap(tester, _filled('Save Stop'));
+    await _tap(tester, find.byTooltip('Remove Venice'));
+    await _tap(tester, _filled('Remove'));
+    expect(find.text('Milan'), findsOneWidget);
+    expect(find.text('Venice'), findsNothing);
+
+    // A new app with a new store reads the same saved data.
+    await _openTrips(tester, store: _boundStore(service));
+    await _tap(tester, find.text('Interrail Summer'));
+    expect(find.text('Milan'), findsOneWidget);
+    expect(find.text('Venice'), findsNothing);
+    expect(find.text('Bus · €19 · 3h 15m'), findsOneWidget);
+    expect(find.text('Train · €12 · 2h 5m'), findsNothing);
+  });
+
+  testWidgets('A failed save shows the error and keeps the form open', (
+    tester,
+  ) async {
+    final service = FakeTripService.seeded();
+    await _openTrips(tester, store: _boundStore(service));
+    await _tap(tester, find.text('Interrail Summer'));
+    await _tap(tester, find.widgetWithText(OutlinedButton, 'Add city'));
+    await tester.enterText(find.byKey(const Key('stop-city')), 'Milan');
+    await tester.enterText(
+      find.byKey(const Key('stop-hotel-name')),
+      'Milano Inn',
+    );
+    await _pickDay(tester, find.byKey(const Key('stop-arrival')), 18);
+    await _pickDay(tester, find.byKey(const Key('stop-departure')), 19);
+
+    service.writeError = const DataServiceException('Service is down.');
+    await _tap(tester, _filled('Save Stop'));
+    expect(find.text('Service is down.'), findsOneWidget);
+    expect(find.text('Add City Stop'), findsOneWidget);
+
+    // Saving works again once the service is back.
+    service.writeError = null;
+    await _tap(tester, _filled('Save Stop'));
+    expect(find.text('Add City Stop'), findsNothing);
+    expect(find.text('Milan'), findsOneWidget);
+  });
+
+  testWidgets('A failed trip load shows its message', (tester) async {
+    final service = FakeTripService.seeded()
+      ..readError = const DataServiceException('Service is down.');
+    final store = _boundStore(service);
+    await _openTrips(tester, store: store);
+    expect(store.errorMessage, 'Service is down.');
+    expect(find.text('Interrail Summer'), findsNothing);
+
+    service.readError = null;
+    store.retryTrips();
+    await tester.pumpAndSettle();
+    expect(store.errorMessage, isNull);
+    expect(find.text('Interrail Summer'), findsOneWidget);
   });
 
   testWidgets('Remove city on the route asks first', (tester) async {
