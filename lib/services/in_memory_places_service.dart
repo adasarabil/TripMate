@@ -23,11 +23,11 @@ class InMemoryPlacesService implements PlacesService {
        _logs = List.of(logs),
        _nearby = List.of(nearby);
 
-  /// Starts with the sample Interrail activities and [DemoSeedData] logs and
-  /// nearby places catalog.
+  /// Starts with the [DemoSeedData] activities, logs and nearby places
+  /// catalog.
   InMemoryPlacesService.seeded()
     : this(
-        activities: _seedActivities,
+        activities: DemoSeedData.activities.map(Activity.fromJson).toList(),
         logs: DemoSeedData.placeLogs.map(PlaceLog.fromJson).toList(),
         nearby: DemoSeedData.nearbyPlaces.map(NearbyPlace.fromJson).toList(),
       );
@@ -155,59 +155,4 @@ class InMemoryPlacesService implements PlacesService {
     } while (isTaken(id));
     return id;
   }
-
-  static const _trip = 'interrail-summer';
-
-  // Kept on the 2026 demo fixture dates until TripStore migrates to
-  // DemoSeedData (2027) in Wave 2C.
-  static final _seedActivities = List<Activity>.unmodifiable([
-    Activity(
-      id: 'rome-colosseum-tour',
-      tripId: _trip,
-      stopId: 'rome',
-      start: DateTime(2026, 7, 12, 9),
-      title: 'Colosseum tour',
-      location: 'Piazza del Colosseo',
-    ),
-    Activity(
-      id: 'rome-trastevere-lunch',
-      tripId: _trip,
-      stopId: 'rome',
-      start: DateTime(2026, 7, 12, 13),
-      title: 'Lunch in Trastevere',
-      location: 'Trastevere',
-    ),
-    Activity(
-      id: 'rome-trevi-walk',
-      tripId: _trip,
-      stopId: 'rome',
-      start: DateTime(2026, 7, 12, 18),
-      title: 'Trevi Fountain walk',
-      location: 'Piazza di Trevi',
-    ),
-    Activity(
-      id: 'rome-vatican',
-      tripId: _trip,
-      stopId: 'rome',
-      start: DateTime(2026, 7, 13, 10),
-      title: 'Vatican Museums',
-      location: 'Viale Vaticano',
-    ),
-    Activity(
-      id: 'florence-duomo',
-      tripId: _trip,
-      stopId: 'florence',
-      start: DateTime(2026, 7, 14, 15),
-      title: 'Duomo climb',
-      location: 'Piazza del Duomo',
-    ),
-    Activity(
-      id: 'venice-gondola',
-      tripId: _trip,
-      stopId: 'venice',
-      start: DateTime(2026, 7, 17, 11),
-      title: 'Gondola ride',
-      location: 'Grand Canal',
-    ),
-  ]);
 }

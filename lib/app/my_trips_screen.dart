@@ -54,7 +54,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     final past = <Trip>[];
     for (final trip in store.trips) {
       final end = DateUtils.dateOnly(trip.end);
-      (end.isBefore(store.demoToday) ? past : upcoming).add(trip);
+      (end.isBefore(store.today) ? past : upcoming).add(trip);
     }
     final count = upcoming.length;
     final theme = Theme.of(context);

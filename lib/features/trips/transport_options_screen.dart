@@ -6,6 +6,7 @@ import '../../data/demo_models.dart';
 import '../../data/trip_store.dart' show TripStore;
 import '../../models/transport_option.dart';
 import '../../ui/app_theme.dart';
+import 'trip_feedback.dart';
 import 'trip_format.dart';
 
 /// 10 · Transport Options for one directed leg of the route.
@@ -55,6 +56,7 @@ class _TransportOptionsScreenState extends State<TransportOptionsScreen> {
 
   Future<void> _remove(TransportOption option, Trip trip) async {
     final store = context.read<TripStore>();
+    final messenger = ScaffoldMessenger.of(context);
     if (await confirmTripAction(
       context,
       title: 'Remove option?',
@@ -63,7 +65,11 @@ class _TransportOptionsScreenState extends State<TransportOptionsScreen> {
           '(${TripFormat.money(option.priceMinor, trip.currencyCode)})?',
       confirmLabel: 'Remove',
     )) {
-      store.removeTransportOption(option.id);
+      try {
+        await store.removeTransportOption(option.id);
+      } catch (error) {
+        showTripError(messenger, error);
+      }
     }
   }
 

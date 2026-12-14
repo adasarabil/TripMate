@@ -6,6 +6,7 @@ import '../../data/demo_models.dart';
 import '../../data/trip_store.dart' show TripStore;
 import '../../models/transport_option.dart';
 import '../../ui/app_theme.dart';
+import 'trip_feedback.dart';
 import 'trip_format.dart';
 
 /// 11 · Add Transport Option for one directed leg.
@@ -103,24 +104,33 @@ class _AddTransportFormState extends State<_AddTransportForm> {
     return null;
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (_saving) return;
     setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
     if (!(_formKey.currentState?.validate() ?? false)) return;
     _saving = true;
-    final id = context.read<TripStore>().addTransportOption(
-      tripId: widget.trip.id,
-      fromStopId: widget.leg.from.id,
-      toStopId: widget.leg.to.id,
-      mode: _mode,
-      company: _company.text,
-      priceMinor: parseMoneyMinor(_price.text)!,
-      durationMinutes: parseDurationMinutes(_duration.text)!,
-      departure: _departureDateTime(_departure!),
-    );
+    final messenger = ScaffoldMessenger.of(context);
+    final String? id;
+    try {
+      id = await context.read<TripStore>().addTransportOption(
+        tripId: widget.trip.id,
+        fromStopId: widget.leg.from.id,
+        toStopId: widget.leg.to.id,
+        mode: _mode,
+        company: _company.text,
+        priceMinor: parseMoneyMinor(_price.text)!,
+        durationMinutes: parseDurationMinutes(_duration.text)!,
+        departure: _departureDateTime(_departure!),
+      );
+    } catch (error) {
+      _saving = false;
+      showTripError(messenger, error);
+      return;
+    }
+    if (!mounted) return;
     if (id == null) {
       _saving = false;
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(
           content: Text('This leg is no longer part of the route.'),
         ),

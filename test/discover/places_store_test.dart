@@ -41,7 +41,7 @@ void main() {
   test('Rome day 1 activities are ordered by time', () async {
     final store = await _boundStore();
     final titles = store
-        .activitiesFor(_trip, 'rome', DateTime(2026, 7, 12))
+        .activitiesFor(_trip, 'rome', DateTime(2027, 7, 12))
         .map((a) => a.title);
     expect(titles, [
       'Colosseum tour',
@@ -52,18 +52,18 @@ void main() {
 
   test('adding, editing and removing an activity is scoped by ID', () async {
     final store = await _boundStore();
-    final day = DateTime(2026, 7, 12);
+    final day = DateTime(2027, 7, 12);
     final id = await store.addActivity(
       tripId: _trip,
       stopId: 'rome',
-      start: DateTime(2026, 7, 12, 8, 30),
+      start: DateTime(2027, 7, 12, 8, 30),
       title: '  Breakfast  ',
       location: '   ',
     );
     final other = await store.addActivity(
       tripId: _trip,
       stopId: 'rome',
-      start: DateTime(2026, 7, 12, 8, 30),
+      start: DateTime(2027, 7, 12, 8, 30),
       title: 'Coffee',
     );
     expect(id, isNot(other));
@@ -296,7 +296,7 @@ void main() {
       final beforeLogs = store.logCountForTrips({_trip});
       final existingLog = store.logForPlace(_trip, 'rome-da-enzo')!;
       final existingActivity = store
-          .activitiesFor(_trip, 'rome', DateTime(2026, 7, 12))
+          .activitiesFor(_trip, 'rome', DateTime(2027, 7, 12))
           .first;
 
       service.writeError = const DataServiceException('Write failed.');
@@ -305,7 +305,7 @@ void main() {
         store.addActivity(
           tripId: _trip,
           stopId: 'rome',
-          start: DateTime(2026, 7, 12, 8),
+          start: DateTime(2027, 7, 12, 8),
           title: 'Breakfast',
         ),
         throwsA(isA<DataServiceException>()),
@@ -347,7 +347,7 @@ void main() {
       expect(store.logCountForTrips({_trip}), beforeLogs);
       expect(store.logForPlace(_trip, 'rome-da-enzo')?.name, 'Da Enzo al 29');
       expect(
-        store.activitiesFor(_trip, 'rome', DateTime(2026, 7, 12)).first.title,
+        store.activitiesFor(_trip, 'rome', DateTime(2027, 7, 12)).first.title,
         existingActivity.title,
       );
     },
@@ -355,7 +355,7 @@ void main() {
 
   test('updateActivity trims title and clears blank optional fields', () async {
     final store = await _boundStore();
-    final day = DateTime(2026, 7, 12);
+    final day = DateTime(2027, 7, 12);
     final original = store.activitiesFor(_trip, 'rome', day).first;
 
     await store.updateActivity(
