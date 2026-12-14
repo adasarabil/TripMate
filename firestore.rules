@@ -1,0 +1,699 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid} (must match Firebase Auth UID)
+    // Access: Authenticated users can read (required for member directory
+    //         display and username lookup). Note: this collection stores
+    //         `email` alongside public profile fields; consider splitting
+    //         private fields into a dedicated owner-only collection before
+    //         broad public launch. Only the owner can create/update; deletes
+    //         are disallowed.
+    // Fields:
+    //   - id: string (required, immutable, must equal {uid})
+    //   - username: string (required, 1..80 chars)
+    //   - usernameLower: string (required, 1..80 chars, already lowercased)
+    //   - displayName: string (required, 1..80 chars)
+    //   - email: string (required, valid email, 3..254 chars)
+    //   - defaultCurrencyCode: string (required, 3-letter uppercase ISO code)
+    //   - createdAt: timestamp | ISO-8601 string | null (optional, immutable)
+    //
+    // Collection: invite_codes
+    // Document ID: {code} (normalized invite code, 1..32 chars)
+    // Access: Authenticated users can `get` a specific code; `list` and
+    //         `update` are denied. Only the owner can create or delete.
+    // Fields:
+    //   - groupId: string (required, 1..128 chars)
+    //   - ownerId: string (required, 1..128 chars, must equal request.auth.uid)
+    //
+    // Collection: groups
+    // Document ID: {groupId}
+    // Access: Only group members can read. Authenticated creators can create
+    //         groups they own. Existing members can update (preserving id,
+    //         ownerId, inviteCode, createdAt, and keeping ownerId in memberIds);
+    //         non-members can self-join via invite code (modifying only
+    //         memberIds/hiddenByUserIds to add themselves). Only owner can delete.
+    // Fields:
+    //   - id: string (required, immutable, must equal {groupId})
+    //   - name: string (required, 1..100 chars)
+    //   - inviteCode: string (required, immutable, 1..32 chars)
+    //   - ownerId: string (required, immutable, must be in memberIds)
+    //   - memberIds: list (required, 1..50 items)
+    //   - hiddenByUserIds: list (required, 0..50 items)
+    //   - tripIds: list (required, 0..100 items)
+    //   - createdAt: timestamp | ISO-8601 string | null (optional, immutable)
+    //
+    // Collection: trips
+    // Document ID: {tripId}
+    // Access: Only members listed in trip.memberIds can read or delete.
+    //         Creation requires membership in parent groups/{groupId} and
+    //         inclusion in trip.memberIds. Updates require membership in
+    //         either trip.memberIds or parent groups/{groupId}.memberIds.
+    // Fields:
+    //   - id: string (required, immutable, must equal {tripId})
+    //   - title: string (required, 1..120 chars)
+    //   - groupId: string (required, immutable, 1..128 chars)
+    //   - ownerId: string (required on create == auth.uid, immutable on update)
+    //   - memberIds: list (required, 1..50 items)
+    //   - start: string (required, YYYY-MM-DD)
+    //   - end: string (required, YYYY-MM-DD, >= start)
+    //   - currencyCode: string (required, 3-letter uppercase ISO code)
+    //   - coverAsset: string | null (optional, <= 256 chars)
+    //   - imageUrl: string | null (optional, http/https URL, <= 1024 chars)
+    //   - createdAt: timestamp | ISO-8601 string | null (optional, immutable)
+    //   - stops: list (required, 0..50 CityStop maps)
+    //
+    // Subcollections under trips/{tripId}:
+    //   - transport_options/{optionId}
+    //   - activities/{activityId}
+    //   - place_logs/{logId}
+    //   - expenses/{expenseId}
+    //   - settlement_state/{docId}
+    // Access: Requires parent trips/{tripId} to exist and request.auth.uid
+    //         to be listed in parent trip.memberIds.
+    //
+    // Collection: nearby_places
+    // Document ID: {placeId}
+    // Access: Authenticated users can read and insert non-existing catalog
+    //         entries. Updates and deletes are always denied.
+    // Fields:
+    //   - id: string (required, must equal {placeId})
+    //   - cityKey: string (required, 1..80 chars)
+    //   - tripId: string | null (optional, <= 128 chars)
+    //   - stopId: string | null (optional, <= 128 chars)
+    //   - name: string (required, 1..160 chars)
+    //   - type: string (required, 'food' or 'activity')
+    //   - distanceMeters: int (required, 0..1000000)
+    //   - description: string (required, 1..500 chars)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasOnlyAllowedFields(data, allowedFields) {
+      return data.keys().hasOnly(allowedFields);
+    }
+
+    function hasRequiredFields(data, requiredFields) {
+      return data.keys().hasAll(requiredFields);
+    }
+
+    function areImmutableFieldsUnchanged(immutableFields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(immutableFields);
+    }
+
+    // Preserves an optional/nullable field whether present or omitted on update.
+    function isOptionalFieldUnchanged(field) {
+      return (!(field in resource.data) && !(field in request.resource.data)) ||
+        (field in resource.data &&
+          field in request.resource.data &&
+          request.resource.data[field] == resource.data[field]);
+    }
+
+    function isValidBoundedString(value, minLen, maxLen) {
+      return value is string && value.size() >= minLen && value.size() <= maxLen;
+    }
+
+    function isValidNullableString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches("^[^\\s@]+@[^\\s@.]+(\\.[^\\s@.]+)+$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 1024 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidNullableUrl(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidUrl(data[field]);
+    }
+
+    function isValidCurrencyCode(code) {
+      return code is string && code.matches("^[A-Z]{3}$");
+    }
+
+    function isValidCalendarDate(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() <= 64 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?$");
+    }
+
+    function isValidTimestampOrDateString(value) {
+      return value is timestamp || isValidDateString(value);
+    }
+
+    function isValidNullableTimestampOrDateString(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidTimestampOrDateString(data[field]);
+    }
+
+    function isValidList(value, minSize, maxSize) {
+      return value is list && value.size() >= minSize && value.size() <= maxSize;
+    }
+
+    function isGroupMemberById(groupId) {
+      return isAuthenticated() &&
+        groupId is string &&
+        groupId.size() >= 1 &&
+        groupId.size() <= 128 &&
+        exists(/databases/$(database)/documents/groups/$(groupId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds;
+    }
+
+    function isTripMemberById(tripId) {
+      return isAuthenticated() &&
+        tripId is string &&
+        tripId.size() >= 1 &&
+        tripId.size() <= 128 &&
+        exists(/databases/$(database)/documents/trips/$(tripId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/trips/$(tripId)).data.memberIds;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data, uid) {
+      return isValidBoundedString(uid, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'username',
+          'usernameLower',
+          'displayName',
+          'email',
+          'defaultCurrencyCode',
+          'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'username',
+          'usernameLower',
+          'displayName',
+          'email',
+          'defaultCurrencyCode'
+        ]) &&
+        data.id is string &&
+        data.id == uid &&
+        isValidBoundedString(data.username, 1, 80) &&
+        isValidBoundedString(data.usernameLower, 1, 80) &&
+        data.usernameLower == data.usernameLower.lower() &&
+        isValidBoundedString(data.displayName, 1, 80) &&
+        isValidEmail(data.email) &&
+        isValidCurrencyCode(data.defaultCurrencyCode) &&
+        isValidNullableTimestampOrDateString(data, 'createdAt');
+    }
+
+    function isValidInviteCode(data, code) {
+      return isValidBoundedString(code, 1, 32) &&
+        hasOnlyAllowedFields(data, ['groupId', 'ownerId']) &&
+        hasRequiredFields(data, ['groupId', 'ownerId']) &&
+        isValidBoundedString(data.groupId, 1, 128) &&
+        isValidBoundedString(data.ownerId, 1, 128) &&
+        data.ownerId == request.auth.uid;
+    }
+
+    function isValidGroup(data, groupId) {
+      return isValidBoundedString(groupId, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'name',
+          'inviteCode',
+          'ownerId',
+          'memberIds',
+          'hiddenByUserIds',
+          'tripIds',
+          'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'name',
+          'inviteCode',
+          'ownerId',
+          'memberIds',
+          'hiddenByUserIds',
+          'tripIds'
+        ]) &&
+        data.id is string &&
+        data.id == groupId &&
+        isValidBoundedString(data.name, 1, 100) &&
+        isValidBoundedString(data.inviteCode, 1, 32) &&
+        isValidBoundedString(data.ownerId, 1, 128) &&
+        isValidList(data.memberIds, 1, 50) &&
+        data.ownerId in data.memberIds &&
+        isValidList(data.hiddenByUserIds, 0, 50) &&
+        isValidList(data.tripIds, 0, 100) &&
+        isValidNullableTimestampOrDateString(data, 'createdAt');
+    }
+
+    function isValidGroupMemberUpdate(groupId) {
+      return request.auth.uid in resource.data.memberIds &&
+        areImmutableFieldsUnchanged(['id', 'ownerId', 'inviteCode']) &&
+        isOptionalFieldUnchanged('createdAt') &&
+        request.resource.data.ownerId in request.resource.data.memberIds &&
+        isValidGroup(request.resource.data, groupId);
+    }
+
+    function isValidGroupSelfJoin(groupId) {
+      return !(request.auth.uid in resource.data.memberIds) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'memberIds',
+          'hiddenByUserIds'
+        ]) &&
+        request.auth.uid in request.resource.data.memberIds &&
+        request.resource.data.memberIds.hasAll(resource.data.memberIds) &&
+        request.resource.data.memberIds.size() <= resource.data.memberIds.size() + 1 &&
+        !(request.auth.uid in request.resource.data.hiddenByUserIds) &&
+        resource.data.hiddenByUserIds.hasAll(request.resource.data.hiddenByUserIds) &&
+        (request.resource.data.hiddenByUserIds == resource.data.hiddenByUserIds ||
+          (request.auth.uid in resource.data.hiddenByUserIds &&
+            request.resource.data.hiddenByUserIds.size() + 1 >= resource.data.hiddenByUserIds.size())) &&
+        isValidGroup(request.resource.data, groupId);
+    }
+
+    function isValidCityStop(stop) {
+      return stop is map &&
+        hasOnlyAllowedFields(stop, [
+          'id',
+          'name',
+          'arrival',
+          'departure',
+          'hotelName',
+          'hotelAddress'
+        ]) &&
+        hasRequiredFields(stop, [
+          'id',
+          'name',
+          'arrival',
+          'departure',
+          'hotelName',
+          'hotelAddress'
+        ]) &&
+        isValidBoundedString(stop.id, 1, 128) &&
+        isValidBoundedString(stop.name, 1, 120) &&
+        isValidCalendarDate(stop.arrival) &&
+        isValidCalendarDate(stop.departure) &&
+        stop.departure >= stop.arrival &&
+        isValidBoundedString(stop.hotelName, 0, 160) &&
+        isValidBoundedString(stop.hotelAddress, 0, 250);
+    }
+
+    function isValidTrip(data, tripId) {
+      return isValidBoundedString(tripId, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'title',
+          'groupId',
+          'ownerId',
+          'memberIds',
+          'start',
+          'end',
+          'currencyCode',
+          'coverAsset',
+          'imageUrl',
+          'createdAt',
+          'stops'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'title',
+          'groupId',
+          'ownerId',
+          'memberIds',
+          'start',
+          'end',
+          'currencyCode',
+          'stops'
+        ]) &&
+        data.id is string &&
+        data.id == tripId &&
+        isValidBoundedString(data.title, 1, 120) &&
+        isValidBoundedString(data.groupId, 1, 128) &&
+        isValidBoundedString(data.ownerId, 0, 128) &&
+        isValidList(data.memberIds, 1, 50) &&
+        isValidCalendarDate(data.start) &&
+        isValidCalendarDate(data.end) &&
+        data.end >= data.start &&
+        isValidCurrencyCode(data.currencyCode) &&
+        isValidNullableString(data, 'coverAsset', 256) &&
+        isValidNullableUrl(data, 'imageUrl') &&
+        isValidNullableTimestampOrDateString(data, 'createdAt') &&
+        isValidList(data.stops, 0, 50) &&
+        (data.stops.size() == 0 ||
+          (isValidCityStop(data.stops[0]) &&
+            isValidCityStop(data.stops[data.stops.size() - 1])));
+    }
+
+    function isValidTransportOption(data, tripId, optionId) {
+      return isValidBoundedString(optionId, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'tripId',
+          'fromStopId',
+          'toStopId',
+          'mode',
+          'company',
+          'priceMinor',
+          'durationMinutes',
+          'departure'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'tripId',
+          'fromStopId',
+          'toStopId',
+          'mode',
+          'company',
+          'priceMinor',
+          'durationMinutes',
+          'departure'
+        ]) &&
+        data.id is string &&
+        data.id == optionId &&
+        data.tripId is string &&
+        data.tripId == tripId &&
+        isValidBoundedString(data.fromStopId, 1, 128) &&
+        isValidBoundedString(data.toStopId, 1, 128) &&
+        data.mode in ['bus', 'train', 'flight'] &&
+        isValidBoundedString(data.company, 0, 120) &&
+        data.priceMinor is int &&
+        data.priceMinor >= 0 &&
+        data.priceMinor <= 1000000000 &&
+        data.durationMinutes is int &&
+        data.durationMinutes >= 0 &&
+        data.durationMinutes <= 100800 &&
+        isValidTimestampOrDateString(data.departure);
+    }
+
+    function isValidActivity(data, tripId, activityId) {
+      return isValidBoundedString(activityId, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'tripId',
+          'stopId',
+          'start',
+          'title',
+          'location',
+          'note'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'tripId',
+          'stopId',
+          'start',
+          'title'
+        ]) &&
+        data.id is string &&
+        data.id == activityId &&
+        data.tripId is string &&
+        data.tripId == tripId &&
+        isValidBoundedString(data.stopId, 1, 128) &&
+        isValidTimestampOrDateString(data.start) &&
+        isValidBoundedString(data.title, 1, 160) &&
+        isValidNullableString(data, 'location', 200) &&
+        isValidNullableString(data, 'note', 1000);
+    }
+
+    function isValidPlaceLog(data, tripId, logId) {
+      return isValidBoundedString(logId, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'tripId',
+          'stopId',
+          'name',
+          'type',
+          'rating',
+          'authorId',
+          'placeId',
+          'note',
+          'location',
+          'imageUrl'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'tripId',
+          'stopId',
+          'name',
+          'type',
+          'rating',
+          'authorId'
+        ]) &&
+        data.id is string &&
+        data.id == logId &&
+        data.tripId is string &&
+        data.tripId == tripId &&
+        isValidBoundedString(data.stopId, 1, 128) &&
+        isValidBoundedString(data.name, 1, 160) &&
+        data.type in ['food', 'activity'] &&
+        data.rating is int &&
+        data.rating >= 1 &&
+        data.rating <= 5 &&
+        isValidBoundedString(data.authorId, 1, 128) &&
+        isValidNullableString(data, 'placeId', 128) &&
+        isValidNullableString(data, 'note', 1000) &&
+        isValidNullableString(data, 'location', 200) &&
+        isValidNullableUrl(data, 'imageUrl');
+    }
+
+    function isValidExpense(data, tripId, expenseId) {
+      return isValidBoundedString(expenseId, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'tripId',
+          'description',
+          'amountMinor',
+          'paidByUserId',
+          'sharesMinorById',
+          'splitType',
+          'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'tripId',
+          'description',
+          'amountMinor',
+          'paidByUserId',
+          'sharesMinorById',
+          'splitType'
+        ]) &&
+        data.id is string &&
+        data.id == expenseId &&
+        data.tripId is string &&
+        data.tripId == tripId &&
+        isValidBoundedString(data.description, 1, 200) &&
+        data.amountMinor is int &&
+        data.amountMinor > 0 &&
+        data.amountMinor <= 1000000000 &&
+        isValidBoundedString(data.paidByUserId, 1, 128) &&
+        data.sharesMinorById is map &&
+        data.sharesMinorById.size() >= 1 &&
+        data.sharesMinorById.size() <= 50 &&
+        data.splitType in ['equal', 'custom'] &&
+        isValidNullableTimestampOrDateString(data, 'createdAt');
+    }
+
+    function isValidSettlementState(data, docId) {
+      return isValidBoundedString(docId, 1, 64) &&
+        hasOnlyAllowedFields(data, ['paidKeys']) &&
+        hasRequiredFields(data, ['paidKeys']) &&
+        isValidList(data.paidKeys, 0, 500);
+    }
+
+    function isValidNearbyPlace(data, placeId) {
+      return isValidBoundedString(placeId, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'cityKey',
+          'tripId',
+          'stopId',
+          'name',
+          'type',
+          'distanceMeters',
+          'description'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'cityKey',
+          'name',
+          'type',
+          'distanceMeters',
+          'description'
+        ]) &&
+        data.id is string &&
+        data.id == placeId &&
+        isValidBoundedString(data.cityKey, 1, 80) &&
+        isValidNullableString(data, 'tripId', 128) &&
+        isValidNullableString(data, 'stopId', 128) &&
+        isValidBoundedString(data.name, 1, 160) &&
+        data.type in ['food', 'activity'] &&
+        data.distanceMeters is int &&
+        data.distanceMeters >= 0 &&
+        data.distanceMeters <= 1000000 &&
+        isValidBoundedString(data.description, 1, 500);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, uid);
+      allow update: if isOwner(uid) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['id']) &&
+        isOptionalFieldUnchanged('createdAt') &&
+        isValidUser(request.resource.data, uid);
+      allow delete: if false;
+    }
+
+    match /invite_codes/{code} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+        isValidInviteCode(request.resource.data, code);
+      allow update: if false;
+      allow delete: if isAuthenticated() &&
+        resource.data.ownerId == request.auth.uid;
+    }
+
+    match /groups/{groupId} {
+      allow read: if isAuthenticated() &&
+        request.auth.uid in resource.data.memberIds;
+      allow create: if isAuthenticated() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.auth.uid in request.resource.data.memberIds &&
+        isValidGroup(request.resource.data, groupId);
+      allow update: if isAuthenticated() &&
+        (isValidGroupMemberUpdate(groupId) || isValidGroupSelfJoin(groupId));
+      allow delete: if isAuthenticated() &&
+        resource.data.ownerId == request.auth.uid;
+    }
+
+    match /trips/{tripId} {
+      allow read: if isAuthenticated() &&
+        request.auth.uid in resource.data.memberIds;
+      allow create: if isAuthenticated() &&
+        isGroupMemberById(request.resource.data.groupId) &&
+        request.auth.uid in request.resource.data.memberIds &&
+        request.resource.data.ownerId in [request.auth.uid, ''] &&
+        isValidTrip(request.resource.data, tripId);
+      allow update: if isAuthenticated() &&
+        (request.auth.uid in resource.data.memberIds ||
+          isGroupMemberById(resource.data.groupId)) &&
+        areImmutableFieldsUnchanged(['id', 'groupId', 'ownerId']) &&
+        isOptionalFieldUnchanged('createdAt') &&
+        isValidTrip(request.resource.data, tripId);
+      allow delete: if isAuthenticated() &&
+        request.auth.uid in resource.data.memberIds;
+
+      match /transport_options/{optionId} {
+        allow read: if isTripMemberById(tripId);
+        allow create: if isTripMemberById(tripId) &&
+          isValidTransportOption(request.resource.data, tripId, optionId);
+        allow update: if isTripMemberById(tripId) &&
+          areImmutableFieldsUnchanged(['id', 'tripId']) &&
+          isValidTransportOption(request.resource.data, tripId, optionId);
+        allow delete: if isTripMemberById(tripId);
+      }
+
+      match /activities/{activityId} {
+        allow read: if isTripMemberById(tripId);
+        allow create: if isTripMemberById(tripId) &&
+          isValidActivity(request.resource.data, tripId, activityId);
+        allow update: if isTripMemberById(tripId) &&
+          areImmutableFieldsUnchanged(['id', 'tripId']) &&
+          isValidActivity(request.resource.data, tripId, activityId);
+        allow delete: if isTripMemberById(tripId);
+      }
+
+      match /place_logs/{logId} {
+        allow read: if isTripMemberById(tripId);
+        allow create: if isTripMemberById(tripId) &&
+          request.resource.data.authorId == request.auth.uid &&
+          isValidPlaceLog(request.resource.data, tripId, logId);
+        allow update: if isTripMemberById(tripId) &&
+          areImmutableFieldsUnchanged(['id', 'tripId', 'authorId']) &&
+          isValidPlaceLog(request.resource.data, tripId, logId);
+        allow delete: if isTripMemberById(tripId);
+      }
+
+      match /expenses/{expenseId} {
+        allow read: if isTripMemberById(tripId);
+        allow create: if isTripMemberById(tripId) &&
+          isValidExpense(request.resource.data, tripId, expenseId);
+        allow update: if isTripMemberById(tripId) &&
+          areImmutableFieldsUnchanged(['id', 'tripId']) &&
+          isOptionalFieldUnchanged('createdAt') &&
+          isValidExpense(request.resource.data, tripId, expenseId);
+        allow delete: if isTripMemberById(tripId);
+      }
+
+      match /settlement_state/{docId} {
+        allow read: if isTripMemberById(tripId);
+        allow create: if isTripMemberById(tripId) &&
+          isValidSettlementState(request.resource.data, docId);
+        allow update: if isTripMemberById(tripId) &&
+          isValidSettlementState(request.resource.data, docId);
+        allow delete: if isTripMemberById(tripId);
+      }
+    }
+
+    match /nearby_places/{placeId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        isValidNearbyPlace(request.resource.data, placeId);
+      allow update, delete: if false;
+    }
+
+    // ===============================================================
+    // Default Deny-All Fallback
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

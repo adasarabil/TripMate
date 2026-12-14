@@ -90,51 +90,74 @@ abstract final class AppRoute {
   }
 
   static Widget _screenFor(BuildContext context, RouteSettings route) {
-    if (!_publicRoutes.contains(route.name) &&
-        !context.read<AuthProvider>().isAuthenticated) {
-      return const AuthScreen.logIn();
+    if (_publicRoutes.contains(route.name)) {
+      return switch ((route.name, route.arguments)) {
+        (welcome, null) => const AuthGate(),
+        (logIn, null) => const AuthScreen.logIn(),
+        (signUp, null) => const AuthScreen.signUp(),
+        _ => const UnavailableScreen(),
+      };
     }
 
-    bool hasTrip(String id) => context.read<TripStore>().byId(id) != null;
-    bool canOpenGroup(String id) {
-      final store = context.read<GroupStore>();
-      return store.byId(id) != null ||
-          store.isLoading ||
-          store.errorMessage != null;
-    }
+    return _ProtectedRouteGuard(
+      builder: (context) {
+        bool hasTrip(String id) => context.read<TripStore>().byId(id) != null;
+        bool canOpenGroup(String id) {
+          final store = context.read<GroupStore>();
+          return store.byId(id) != null ||
+              store.isLoading ||
+              store.errorMessage != null;
+        }
 
-    return switch ((route.name, route.arguments)) {
-      (welcome, null) => const AuthGate(),
-      (logIn, null) => const AuthScreen.logIn(),
-      (signUp, null) => const AuthScreen.signUp(),
-      (home, null) => const MainShell(),
-      (createTrip, null) => trips.createTripScreen(),
-      (tripDetail, String id) => TripDetailShell(tripId: id),
-      (editCityStop, CityEditArgs args) when hasTrip(args.tripId) =>
-        trips.editCityStopScreen(args),
-      (itinerary, CityStopArgs args) when hasTrip(args.tripId) =>
-        discover.itineraryScreen(args),
-      (addActivity, ActivityArgs args) when hasTrip(args.tripId) =>
-        discover.addActivityScreen(args),
-      (transportOptions, LegArgs args) when hasTrip(args.tripId) =>
-        trips.transportOptionsScreen(args),
-      (addTransportOption, LegArgs args) when hasTrip(args.tripId) =>
-        trips.addTransportOptionScreen(args),
-      (addExpense, ExpenseFormArgs args) when hasTrip(args.tripId) =>
-        expenses.addExpenseScreen(args),
-      (addExpense, String id) when hasTrip(id) => expenses.addExpenseScreen(
-        ExpenseFormArgs(id),
+        return switch ((route.name, route.arguments)) {
+          (home, null) => const MainShell(),
+          (createTrip, null) => trips.createTripScreen(),
+          (tripDetail, String id) => TripDetailShell(tripId: id),
+          (editCityStop, CityEditArgs args) when hasTrip(args.tripId) =>
+            trips.editCityStopScreen(args),
+          (itinerary, CityStopArgs args) when hasTrip(args.tripId) =>
+            discover.itineraryScreen(args),
+          (addActivity, ActivityArgs args) when hasTrip(args.tripId) =>
+            discover.addActivityScreen(args),
+          (transportOptions, LegArgs args) when hasTrip(args.tripId) =>
+            trips.transportOptionsScreen(args),
+          (addTransportOption, LegArgs args) when hasTrip(args.tripId) =>
+            trips.addTransportOptionScreen(args),
+          (addExpense, ExpenseFormArgs args) when hasTrip(args.tripId) =>
+            expenses.addExpenseScreen(args),
+          (addExpense, String id) when hasTrip(id) => expenses.addExpenseScreen(
+            ExpenseFormArgs(id),
+          ),
+          (settleUp, String id) when hasTrip(id) => expenses.settleUpScreen(id),
+          (addPlaceLog, PlaceFormArgs args) when hasTrip(args.tripId) =>
+            discover.addPlaceLogScreen(args),
+          (nearby, CityStopArgs args) when hasTrip(args.tripId) =>
+            discover.nearbyScreen(args),
+          (groupDetail, String id) when canOpenGroup(id) =>
+            groups.groupDetailScreen(id),
+          (joinGroup, null) => groups.joinGroupScreen(),
+          (settings, null) => groups.settingsScreen(),
+          _ => const UnavailableScreen(),
+        };
+      },
+    );
+  }
+}
+
+class _ProtectedRouteGuard extends StatelessWidget {
+  const _ProtectedRouteGuard({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = context.select((AuthProvider auth) => auth.status);
+    return switch (status) {
+      AuthStatus.initializing => const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
       ),
-      (settleUp, String id) when hasTrip(id) => expenses.settleUpScreen(id),
-      (addPlaceLog, PlaceFormArgs args) when hasTrip(args.tripId) =>
-        discover.addPlaceLogScreen(args),
-      (nearby, CityStopArgs args) when hasTrip(args.tripId) =>
-        discover.nearbyScreen(args),
-      (groupDetail, String id) when canOpenGroup(id) =>
-        groups.groupDetailScreen(id),
-      (joinGroup, null) => groups.joinGroupScreen(),
-      (settings, null) => groups.settingsScreen(),
-      _ => const UnavailableScreen(),
+      AuthStatus.unauthenticated => const AuthScreen.logIn(),
+      AuthStatus.authenticated => builder(context),
     };
   }
 }
