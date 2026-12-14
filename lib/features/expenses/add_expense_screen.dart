@@ -12,41 +12,92 @@ import '../../ui/app_theme.dart';
 import '../trips/trip_format.dart';
 import 'expenses_common.dart';
 
-/// 13 · Add Expense for one trip.
-class AddExpenseScreen extends StatelessWidget {
-  const AddExpenseScreen({super.key, required this.tripId});
+/// 13 · Add or Edit Expense for one trip.
+class AddExpenseScreen extends StatefulWidget {
+  const AddExpenseScreen({super.key, required this.tripId, this.expenseId});
 
   final String tripId;
+  final String? expenseId;
+
+  @override
+  State<AddExpenseScreen> createState() => _AddExpenseScreenState();
+}
+
+class _AddExpenseScreenState extends State<AddExpenseScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(covariant AddExpenseScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tripId != widget.tripId) _bind();
+  }
+
+  void _bind() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<ExpenseStore>().bindTrip(widget.tripId);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final trip = context.read<TripStore>().byId(tripId);
+    final trip = context.read<TripStore>().byId(widget.tripId);
     if (trip == null) {
       return const UnavailableScreen(message: 'This trip could not be found.');
     }
+    Expense? existing;
+    if (widget.expenseId != null) {
+      existing = context.watch<ExpenseStore>().expenseById(
+        widget.tripId,
+        widget.expenseId!,
+      );
+      if (existing == null) {
+        return const UnavailableScreen(
+          message: 'This expense could not be found.',
+        );
+      }
+    }
     final group = context.read<GroupStore>().byId(trip.groupId);
-    final memberIds = [
+    final memberIds = <String>[
       for (final id in group?.memberIds ?? const <String>[])
         if (demoUsers.containsKey(id)) id,
     ];
+    if (existing != null) {
+      for (final id in [
+        existing.paidByUserId,
+        ...existing.sharesMinorById.keys,
+      ]) {
+        if (id.isNotEmpty && !memberIds.contains(id)) {
+          memberIds.add(id);
+        }
+      }
+    }
     return _AddExpenseForm(
+      key: ValueKey(existing?.id ?? 'new-expense'),
       trip: trip,
       memberIds: memberIds,
       currentUserId: context.read<DemoSession>().currentUserId,
+      existing: existing,
     );
   }
 }
 
 class _AddExpenseForm extends StatefulWidget {
   const _AddExpenseForm({
+    super.key,
     required this.trip,
     required this.memberIds,
     required this.currentUserId,
+    this.existing,
   });
 
   final Trip trip;
   final List<String> memberIds;
   final String currentUserId;
+  final Expense? existing;
 
   @override
   State<_AddExpenseForm> createState() => _AddExpenseFormState();
@@ -67,7 +118,36 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
   var _autovalidate = AutovalidateMode.disabled;
   var _saving = false;
 
+  bool get _isEditing => widget.existing != null;
+
   String get _currency => widget.trip.currencyCode;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    if (existing != null) {
+      _description.text = existing.description;
+      _amount.text = ExpenseFormat.editableAmount(existing.amountMinor);
+      _payer = widget.memberIds.contains(existing.paidByUserId)
+          ? existing.paidByUserId
+          : _payer;
+      _split = existing.splitType;
+      if (existing.sharesMinorById.isNotEmpty) {
+        _included
+          ..clear()
+          ..addAll(
+            existing.sharesMinorById.keys.where(widget.memberIds.contains),
+          );
+      }
+      for (final entry in existing.sharesMinorById.entries) {
+        final controller = _shares[entry.key];
+        if (controller != null && entry.value > 0) {
+          controller.text = ExpenseFormat.editableAmount(entry.value);
+        }
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -164,25 +244,50 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
     final amount = _amountMinor!;
     final shares = _split == SplitType.equal ? _equalShares : _customShares!;
     final description = _description.text.trim();
+    final existing = widget.existing;
     final confirmed = await confirmTripAction(
       context,
-      title: 'Save expense?',
-      message:
-          'Add “$description” for ${ExpenseFormat.money(amount, _currency)}, '
-          'paid by ${memberName(_payer!)}?',
+      title: _isEditing ? 'Update expense?' : 'Save expense?',
+      message: _isEditing
+          ? 'Update “$description” for '
+                '${ExpenseFormat.money(amount, _currency)}, '
+                'paid by ${memberName(_payer!)}?'
+          : 'Add “$description” for '
+                '${ExpenseFormat.money(amount, _currency)}, '
+                'paid by ${memberName(_payer!)}?',
       confirmLabel: 'Save',
     );
     if (!confirmed || !mounted || _saving) return;
     _saving = true;
-    context.read<ExpenseStore>().addExpense(
-      tripId: widget.trip.id,
-      description: description,
-      amountMinor: amount,
-      paidByUserId: _payer!,
-      sharesMinorById: shares,
-      splitType: _split,
-    );
-    Navigator.pop(context);
+    final store = context.read<ExpenseStore>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (existing != null) {
+        await store.updateExpense(
+          existing.copyWith(
+            description: description,
+            amountMinor: amount,
+            paidByUserId: _payer!,
+            sharesMinorById: shares,
+            splitType: _split,
+          ),
+        );
+      } else {
+        await store.addExpense(
+          tripId: widget.trip.id,
+          description: description,
+          amountMinor: amount,
+          paidByUserId: _payer!,
+          sharesMinorById: shares,
+          splitType: _split,
+        );
+      }
+    } catch (error) {
+      _saving = false;
+      showExpenseError(messenger, error);
+      return;
+    }
+    if (mounted) Navigator.pop(context);
   }
 
   @override
@@ -193,7 +298,7 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
     final splitError = _splitError;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Expense')),
+      appBar: AppBar(title: Text(_isEditing ? 'Edit Expense' : 'Add Expense')),
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -313,7 +418,7 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
               const SizedBox(height: AppSpacing.xl),
               FilledButton(
                 onPressed: noMembers ? null : _save,
-                child: const Text('Save Expense'),
+                child: Text(_isEditing ? 'Save Changes' : 'Save Expense'),
               ),
             ],
           ),

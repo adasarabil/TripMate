@@ -10,7 +10,7 @@ import '../../data/trip_store.dart';
 import '../../ui/app_theme.dart';
 import '../trips/trip_format.dart';
 
-/// 21 · Profile root tab: the demo user, simple counts and preferences.
+/// 21 · Profile root tab: user overview, simple counts and preferences.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 

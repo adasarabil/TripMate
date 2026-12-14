@@ -1,19 +1,96 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/expense.dart';
+import '../services/expense_service.dart';
+import '../services/in_memory_expense_service.dart';
+import '../services/service_exception.dart';
+import 'user_store.dart';
 
 export '../models/expense.dart';
 
+/// Shared expenses and settlement state per trip, synced via [ExpenseService].
+///
+/// - [bindTrip] listens to a trip's expenses and paid settlement keys. Calling
+///   it again for the same trip is a no-op; never call it directly in `build`.
+/// - Writes apply write-through updates so the UI reflects changes right away
+///   without waiting for the next stream snapshot.
+/// - Whenever expenses arrive for a trip, participant user IDs are passed to
+///   [UserStore.ensureLoaded] so former or newly added members resolve cleanly.
+///
+/// Without a [service], the store falls back to an in-memory copy of the
+/// sample expenses bound to the default trips.
 class ExpenseStore extends ChangeNotifier {
-  final List<Expense> _expenses = [..._seed];
+  ExpenseStore({
+    ExpenseService? service,
+    this._userStore,
+    DateTime Function()? now,
+  }) : _service = service ?? InMemoryExpenseService.seeded(),
+       _now = now ?? DateTime.now {
+    if (service == null) {
+      for (final tripId in _demoTripIds) {
+        bindTrip(tripId);
+      }
+    }
+  }
 
-  /// Trip ID → keys of transfers marked as paid. Cleared for a trip whenever
-  /// its expense list changes, because the transfers are recalculated then.
-  final Map<String, Set<String>> _paidByTrip = {};
-  var _nextId = 1;
+  static const _demoTripIds = [
+    'interrail-summer',
+    'weekend-in-izmir',
+    'balkan-tour',
+  ];
+
+  final ExpenseService _service;
+  final UserStore? _userStore;
+  final DateTime Function() _now;
+
+  final Map<String, _TripExpenseFeed> _feeds = {};
+  var _disposed = false;
+
+  // ------------------------------------------------------------- State
+
+  /// True until the first expense snapshot arrives for [tripId].
+  bool isLoading(String tripId) => _feeds[tripId]?.isLoading ?? true;
+
+  /// Latest load error for [tripId], or null when healthy.
+  String? errorMessage(String tripId) => _feeds[tripId]?.error;
+
+  // ----------------------------------------------------------- Binding
+
+  /// Starts listening to expenses and settlement state for [tripId].
+  /// Calling it again for the same trip does nothing.
+  void bindTrip(String tripId) {
+    if (tripId.trim().isEmpty || _feeds.containsKey(tripId)) return;
+    _feeds[tripId] = _listenTrip(tripId);
+  }
+
+  /// Re-subscribes to expenses and settlement state for [tripId] after an error.
+  void retry(String tripId) {
+    if (tripId.trim().isEmpty) return;
+    _feeds.remove(tripId)?.cancel();
+    bindTrip(tripId);
+    _notify();
+  }
+
+  /// Stops all listeners and forgets all cached expense state (e.g. on logout).
+  void clear() {
+    _cancelAll();
+    _feeds.clear();
+    _notify();
+  }
+
+  // ----------------------------------------------------------- Queries
 
   List<Expense> expensesFor(String tripId) =>
-      List.unmodifiable(_expenses.where((expense) => expense.tripId == tripId));
+      List.unmodifiable(_feeds[tripId]?.items ?? const <Expense>[]);
+
+  Expense? expenseById(String tripId, String expenseId) {
+    for (final expense in _feeds[tripId]?.items ?? const <Expense>[]) {
+      if (expense.id == expenseId) return expense;
+    }
+    return null;
+  }
 
   int totalSpentMinor(String tripId) =>
       expensesFor(tripId).fold(0, (sum, expense) => sum + expense.amountMinor);
@@ -79,23 +156,147 @@ class ExpenseStore extends ChangeNotifier {
   }
 
   bool isPaid(String tripId, Settlement transfer) =>
-      _paidByTrip[tripId]?.contains(transfer.key) ?? false;
+      _feeds[tripId]?.paidKeys.contains(transfer.key) ?? false;
+
+  // ------------------------------------------------------------ Writes
 
   /// Marks [transfer] as paid. Doing it twice changes nothing.
-  void markPaid(String tripId, Settlement transfer) {
-    final paid = _paidByTrip.putIfAbsent(tripId, () => <String>{});
-    if (paid.add(transfer.key)) notifyListeners();
+  Future<void> markPaid(String tripId, Settlement transfer) async {
+    bindTrip(tripId);
+    if (isPaid(tripId, transfer)) return;
+    await _service.markSettlementPaid(tripId, transfer.key);
+    final changed = _feeds[tripId]?.addPaidKey(transfer.key) ?? false;
+    if (changed) _notify();
   }
 
   /// Adds one expense and returns its new ID.
-  /// Throws [ArgumentError] when the data is invalid; nothing is added then.
-  String addExpense({
+  /// Throws [ArgumentError] when the data is invalid; nothing is saved then.
+  Future<String> addExpense({
     required String tripId,
     required String description,
     required int amountMinor,
     required String paidByUserId,
     required Map<String, int> sharesMinorById,
     required SplitType splitType,
+  }) async {
+    final validated = _validateFields(
+      description: description,
+      amountMinor: amountMinor,
+      paidByUserId: paidByUserId,
+      sharesMinorById: sharesMinorById,
+    );
+    bindTrip(tripId);
+
+    final draft = Expense(
+      id: '',
+      tripId: tripId,
+      description: validated.description,
+      amountMinor: amountMinor,
+      paidByUserId: paidByUserId,
+      sharesMinorById: validated.shares,
+      splitType: splitType,
+      createdAt: _now().toUtc(),
+    );
+    final id = await _service.addExpense(draft);
+    final saved = draft.copyWith(id: id);
+    final feed = _feeds[tripId];
+    if (feed != null) {
+      feed.put(saved);
+      feed.clearPaidKeys();
+    }
+    _notify();
+    _ensureUsersLoaded([saved]);
+    return id;
+  }
+
+  /// Updates an existing expense and resets paid settlements for its trip.
+  /// Throws [ArgumentError] when the data is invalid; nothing is saved then.
+  Future<void> updateExpense(Expense expense) async {
+    if (expense.id.trim().isEmpty) {
+      throw ArgumentError.value(expense.id, 'expense.id', 'is empty');
+    }
+    if (expense.tripId.trim().isEmpty) {
+      throw ArgumentError.value(expense.tripId, 'expense.tripId', 'is empty');
+    }
+    final validated = _validateFields(
+      description: expense.description,
+      amountMinor: expense.amountMinor,
+      paidByUserId: expense.paidByUserId,
+      sharesMinorById: expense.sharesMinorById,
+    );
+    bindTrip(expense.tripId);
+
+    final existing = expenseById(expense.tripId, expense.id);
+    final saved = expense.copyWith(
+      description: validated.description,
+      sharesMinorById: validated.shares,
+      createdAt: expense.createdAt ?? existing?.createdAt ?? _now().toUtc(),
+    );
+    await _service.updateExpense(saved);
+    final feed = _feeds[saved.tripId];
+    if (feed != null) {
+      feed.put(saved);
+      feed.clearPaidKeys();
+    }
+    _notify();
+    _ensureUsersLoaded([saved]);
+  }
+
+  /// Removes the expense with [id]. Returns false when it is not in the store.
+  Future<bool> removeExpense(String id) async {
+    Expense? target;
+    for (final feed in _feeds.values) {
+      for (final expense in feed.items ?? const <Expense>[]) {
+        if (expense.id == id) {
+          target = expense;
+          break;
+        }
+      }
+      if (target != null) break;
+    }
+    if (target == null) return false;
+
+    await _service.deleteExpense(target.tripId, id);
+    final feed = _feeds[target.tripId];
+    if (feed != null) {
+      feed.drop(id);
+      feed.clearPaidKeys();
+    }
+    _notify();
+    return true;
+  }
+
+  // ----------------------------------------------------------- Helpers
+
+  /// Splits [amountMinor] equally between [memberIds]. Leftover cents go to
+  /// the first members in the given order, e.g. 100 / 3 → 34, 33, 33.
+  static Map<String, int> equalShares(int amountMinor, List<String> memberIds) {
+    if (memberIds.isEmpty) return const {};
+    final base = amountMinor ~/ memberIds.length;
+    final rest = amountMinor - base * memberIds.length;
+    return {
+      for (var i = 0; i < memberIds.length; i++)
+        memberIds[i]: base + (i < rest ? 1 : 0),
+    };
+  }
+
+  /// Members who pay one extra cent when [amountMinor] does not split
+  /// evenly between [memberIds], in the same order [equalShares] uses.
+  /// 100 / 3 → ['ada'] (the 1 leftover cent goes to the first member).
+  static List<String> leftoverCentPayers(
+    int amountMinor,
+    List<String> memberIds,
+  ) {
+    if (memberIds.isEmpty || amountMinor <= 0) return const [];
+    final rest = amountMinor % memberIds.length;
+    return List.unmodifiable(memberIds.take(rest));
+  }
+
+  static ({String description, Map<String, int> shares}) _validateFields({
+    required String description,
+    required int amountMinor,
+    required String paidByUserId,
+    required Map<String, int> sharesMinorById,
   }) {
     final text = description.trim();
     if (text.isEmpty) {
@@ -122,107 +323,115 @@ class ExpenseStore extends ChangeNotifier {
         'add up to $sum, not $amountMinor',
       );
     }
-
-    String id;
-    do {
-      id = 'expense-${_nextId++}';
-    } while (_expenses.any((expense) => expense.id == id));
-    _expenses.add(
-      Expense(
-        id: id,
-        tripId: tripId,
-        description: text,
-        amountMinor: amountMinor,
-        paidByUserId: paidByUserId,
-        sharesMinorById: shares,
-        splitType: splitType,
-      ),
-    );
-    _paidByTrip.remove(tripId);
-    notifyListeners();
-    return id;
+    return (description: text, shares: shares);
   }
 
-  /// Removes the expense with [id]. Returns false when it does not exist.
-  bool removeExpense(String id) {
-    final index = _expenses.indexWhere((expense) => expense.id == id);
-    if (index < 0) return false;
-    final removed = _expenses.removeAt(index);
-    _paidByTrip.remove(removed.tripId);
-    notifyListeners();
-    return true;
+  _TripExpenseFeed _listenTrip(String tripId) {
+    final feed = _TripExpenseFeed();
+    feed.expensesSub = _service
+        .watchExpenses(tripId)
+        .listen(
+          (items) {
+            feed.items = List.unmodifiable(items);
+            feed.expensesError = null;
+            _notify();
+            _ensureUsersLoaded(items);
+          },
+          onError: (Object error) {
+            feed.expensesError = _messageFor(error, 'Could not load expenses.');
+            _notify();
+          },
+        );
+    feed.paidSub = _service
+        .watchPaidSettlementKeys(tripId)
+        .listen(
+          (keys) {
+            final changed =
+                !setEquals(feed.paidKeys, keys) || feed.paidError != null;
+            feed.paidKeys = {...keys};
+            feed.paidError = null;
+            if (changed) _notify();
+          },
+          onError: (Object error) {
+            feed.paidError = _messageFor(
+              error,
+              'Could not load settlement status.',
+            );
+            _notify();
+          },
+        );
+    return feed;
   }
 
-  /// Splits [amountMinor] equally between [memberIds]. Leftover cents go to
-  /// the first members in the given order, e.g. 100 / 3 → 34, 33, 33.
-  static Map<String, int> equalShares(int amountMinor, List<String> memberIds) {
-    if (memberIds.isEmpty) return const {};
-    final base = amountMinor ~/ memberIds.length;
-    final rest = amountMinor - base * memberIds.length;
-    return {
-      for (var i = 0; i < memberIds.length; i++)
-        memberIds[i]: base + (i < rest ? 1 : 0),
+  void _ensureUsersLoaded(Iterable<Expense> expenses) {
+    final userStore = _userStore;
+    if (userStore == null) return;
+    final uids = <String>{
+      for (final expense in expenses) ...[
+        expense.paidByUserId,
+        ...expense.sharesMinorById.keys,
+      ],
     };
+    if (uids.isNotEmpty) userStore.ensureLoaded(uids);
   }
 
-  /// Members who pay one extra cent when [amountMinor] does not split
-  /// evenly between [memberIds], in the same order [equalShares] uses.
-  /// 100 / 3 → ['ada'] (the 1 leftover cent goes to the first member).
-  static List<String> leftoverCentPayers(
-    int amountMinor,
-    List<String> memberIds,
-  ) {
-    if (memberIds.isEmpty || amountMinor <= 0) return const [];
-    final rest = amountMinor % memberIds.length;
-    return List.unmodifiable(memberIds.take(rest));
+  void _cancelAll() {
+    for (final feed in _feeds.values) {
+      feed.cancel();
+    }
   }
 
-  static final _seed = <Expense>[
-    Expense(
-      id: 'expense-dinner-rome',
-      tripId: 'interrail-summer',
-      description: 'Dinner in Rome',
-      amountMinor: 12000,
-      paidByUserId: 'naz',
-      sharesMinorById: equalShares(12000, _interrail),
-      splitType: SplitType.equal,
-    ),
-    Expense(
-      id: 'expense-hostel-florence',
-      tripId: 'interrail-summer',
-      description: 'Hostel Florence',
-      amountMinor: 30000,
-      paidByUserId: 'ata',
-      sharesMinorById: const {
-        'ada': 6000,
-        'naz': 6000,
-        'ata': 8000,
-        'emre': 6000,
-        'arda': 4000,
-      },
-      splitType: SplitType.custom,
-    ),
-    Expense(
-      id: 'expense-train-tickets',
-      tripId: 'interrail-summer',
-      description: 'Train tickets',
-      amountMinor: 9500,
-      paidByUserId: 'ada',
-      sharesMinorById: equalShares(9500, _interrail),
-      splitType: SplitType.equal,
-    ),
-    Expense(
-      id: 'expense-gondola-ride',
-      tripId: 'interrail-summer',
-      description: 'Gondola ride',
-      amountMinor: 8000,
-      paidByUserId: 'emre',
-      sharesMinorById: equalShares(8000, const ['ada', 'naz', 'ata', 'emre']),
-      splitType: SplitType.equal,
-    ),
-  ];
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
 
-  static const _interrail = ['ada', 'naz', 'ata', 'emre', 'arda'];
+  static String _messageFor(Object error, String fallback) =>
+      error is DataServiceException ? error.message : fallback;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _cancelAll();
+    super.dispose();
+  }
+}
+
+class _TripExpenseFeed {
+  List<Expense>? items;
+  Set<String> paidKeys = <String>{};
+  String? expensesError;
+  String? paidError;
+  StreamSubscription<List<Expense>>? expensesSub;
+  StreamSubscription<Set<String>>? paidSub;
+
+  bool get isLoading => items == null && expensesError == null;
+  String? get error => expensesError ?? paidError;
+
+  void put(Expense expense) {
+    final list = List.of(items ?? const <Expense>[]);
+    final index = list.indexWhere((e) => e.id == expense.id);
+    if (index == -1) {
+      list.add(expense);
+    } else {
+      list[index] = expense;
+    }
+    items = List.unmodifiable(list);
+  }
+
+  void drop(String id) {
+    items = List.unmodifiable(
+      (items ?? const <Expense>[]).where((e) => e.id != id),
+    );
+  }
+
+  bool addPaidKey(String key) => paidKeys.add(key);
+
+  void clearPaidKeys() => paidKeys = <String>{};
+
+  void cancel() {
+    expensesSub?.cancel();
+    paidSub?.cancel();
+  }
 }
 
 class _Open {
