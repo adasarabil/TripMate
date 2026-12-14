@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/settings_provider.dart';
 import '../features/expenses/step22_expenses.dart' as expenses;
 import '../features/groups/step22_groups.dart' as groups;
-import 'demo_session.dart';
 import 'my_trips_screen.dart';
 
 class MainShell extends StatelessWidget {
@@ -12,7 +12,7 @@ class MainShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final activeTab = context.select(
-      (DemoSession session) => session.currentTab,
+      (SettingsProvider settings) => settings.currentTab,
     );
 
     return Scaffold(
@@ -30,8 +30,9 @@ class MainShell extends StatelessWidget {
         ),
         child: BottomNavigationBar(
           currentIndex: activeTab.index,
-          onTap: (index) =>
-              context.read<DemoSession>().selectTab(AppMainTab.values[index]),
+          onTap: (index) => context.read<SettingsProvider>().selectTab(
+            AppMainTab.values[index],
+          ),
           items: const [
             BottomNavigationBarItem(
               icon: Icon(Icons.luggage_outlined, size: 21),

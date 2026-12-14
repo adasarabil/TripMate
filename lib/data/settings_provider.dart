@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 
-import '../app/demo_session.dart' show AppMainTab;
 import '../models/user_preferences.dart';
 import '../services/preferences_service.dart';
 
-export '../app/demo_session.dart' show AppMainTab;
+/// Top-level bottom navigation tabs inside the signed-in shell.
+enum AppMainTab { trips, groups, profile }
 
 /// App settings saved on this device, plus the selected bottom tab.
 ///

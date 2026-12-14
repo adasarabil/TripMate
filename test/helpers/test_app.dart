@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:tripmate/app/demo_session.dart';
 import 'package:tripmate/app/step22_routes.dart';
+import 'package:tripmate/data/auth_provider.dart';
 import 'package:tripmate/data/expense_store.dart';
 import 'package:tripmate/data/group_store.dart';
 import 'package:tripmate/data/places_store.dart';
@@ -8,13 +8,16 @@ import 'package:tripmate/data/settings_provider.dart';
 import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/data/user_store.dart';
 import 'package:tripmate/main.dart';
+import 'package:tripmate/services/auth_service.dart';
 import 'package:tripmate/services/expense_service.dart';
 import 'package:tripmate/services/group_service.dart';
+import 'package:tripmate/services/in_memory_auth_service.dart';
 import 'package:tripmate/services/places_service.dart';
 import 'package:tripmate/services/preferences_service.dart';
 import 'package:tripmate/services/trip_service.dart';
 import 'package:tripmate/services/user_service.dart';
 
+import 'fake_auth_service.dart';
 import 'fake_expense_service.dart';
 import 'fake_group_service.dart';
 import 'fake_places_service.dart';
@@ -26,7 +29,8 @@ import 'fake_user_service.dart';
 /// initializing Firebase or touching device storage.
 Widget buildTestApp({
   Key? key,
-  DemoSession? demoSession,
+  AuthProvider? authProvider,
+  AuthService? authService,
   SettingsProvider? settingsProvider,
   PreferencesService? preferencesService,
   UserStore? userStore,
@@ -42,13 +46,22 @@ Widget buildTestApp({
   String initialRoute = AppRoute.welcome,
   GlobalKey<NavigatorState>? navigatorKey,
 }) {
+  final resolvedUserService =
+      userService ??
+      (authService is InMemoryAuthService
+          ? authService.userService
+          : FakeUserService.seeded());
+  final resolvedAuthService =
+      authService ?? FakeAuthService.seeded(userService: resolvedUserService);
+
   return TripMateApp(
     key: key,
-    demoSession: demoSession,
+    authProvider: authProvider,
+    authService: resolvedAuthService,
     settingsProvider: settingsProvider,
     preferencesService: preferencesService ?? FakePreferencesService(),
     userStore: userStore,
-    userService: userService ?? FakeUserService.seeded(),
+    userService: resolvedUserService,
     tripStore: tripStore,
     tripService: tripService ?? FakeTripService.seeded(),
     groupStore: groupStore,

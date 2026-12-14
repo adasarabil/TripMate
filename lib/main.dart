@@ -3,8 +3,8 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import 'app/demo_session.dart';
 import 'app/step22_routes.dart';
+import 'data/auth_provider.dart';
 import 'data/expense_store.dart';
 import 'data/group_store.dart';
 import 'data/places_store.dart';
@@ -12,10 +12,19 @@ import 'data/settings_provider.dart';
 import 'data/trip_store.dart';
 import 'data/user_store.dart';
 import 'firebase_options.dart';
+import 'models/app_user.dart';
+import 'services/auth_service.dart';
 import 'services/expense_service.dart';
 import 'services/group_service.dart';
+import 'services/in_memory_auth_service.dart';
+import 'services/in_memory_expense_service.dart';
+import 'services/in_memory_group_service.dart';
+import 'services/in_memory_places_service.dart';
+import 'services/in_memory_trip_service.dart';
+import 'services/in_memory_user_service.dart';
 import 'services/places_service.dart';
 import 'services/preferences_service.dart';
+import 'services/seed_service.dart';
 import 'services/trip_service.dart';
 import 'services/user_service.dart';
 import 'ui/app_theme.dart';
@@ -28,19 +37,24 @@ Future<void> main() async {
   final settingsProvider = SettingsProvider(preferencesService);
   await settingsProvider.load();
 
-  final userStore = UserStore(FirestoreUserService());
-  final demoSession = DemoSession()
-    ..setDefaultCurrencyCode(settingsProvider.defaultCurrencyCode);
-  final activeUserId = demoSession.currentUserId;
+  final userService = FirestoreUserService();
+  final userStore = UserStore(userService);
+  final authService = FirebaseAuthService(userService: userService);
+  final authProvider = AuthProvider(
+    authService: authService,
+    userService: userService,
+    settingsProvider: settingsProvider,
+    userStore: userStore,
+  );
 
   final groupStore = GroupStore(
     service: FirestoreGroupService(),
+    userService: userService,
     userStore: userStore,
-  )..bindUser(activeUserId);
-  final tripStore = TripStore(service: FirestoreTripService())
-    ..bindUser(activeUserId);
+  );
+  final tripStore = TripStore(service: FirestoreTripService());
   final placesStore = PlacesStore(
-    service: FirestorePlacesService(),
+    service: FirestorePlacesService(seedService: FirestoreSeedService()),
     userStore: userStore,
   );
   final expenseStore = ExpenseStore(
@@ -50,9 +64,12 @@ Future<void> main() async {
 
   runApp(
     TripMateApp(
-      demoSession: demoSession,
+      preferencesService: preferencesService,
       settingsProvider: settingsProvider,
+      userService: userService,
       userStore: userStore,
+      authService: authService,
+      authProvider: authProvider,
       tripStore: tripStore,
       groupStore: groupStore,
       placesStore: placesStore,
@@ -64,7 +81,8 @@ Future<void> main() async {
 class TripMateApp extends StatelessWidget {
   const TripMateApp({
     super.key,
-    this.demoSession,
+    this.authProvider,
+    this.authService,
     this.settingsProvider,
     this.preferencesService,
     this.userStore,
@@ -81,7 +99,8 @@ class TripMateApp extends StatelessWidget {
     this.navigatorKey,
   });
 
-  final DemoSession? demoSession;
+  final AuthProvider? authProvider;
+  final AuthService? authService;
   final SettingsProvider? settingsProvider;
   final PreferencesService? preferencesService;
   final UserStore? userStore;
@@ -97,16 +116,27 @@ class TripMateApp extends StatelessWidget {
   final String initialRoute;
   final GlobalKey<NavigatorState>? navigatorKey;
 
-  bool get _hasProvidedUserStore => userStore != null || userService != null;
-
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        if (demoSession != null)
-          ChangeNotifierProvider<DemoSession>.value(value: demoSession!)
+        Provider<UserService>(
+          create: (_) {
+            if (userService != null) return userService!;
+            final providedAuth = authService;
+            if (providedAuth is InMemoryAuthService) {
+              return providedAuth.userService;
+            }
+            return InMemoryUserService.seeded();
+          },
+        ),
+        if (authService != null)
+          Provider<AuthService>.value(value: authService!)
         else
-          ChangeNotifierProvider<DemoSession>(create: (_) => DemoSession()),
+          Provider<AuthService>(
+            create: (context) =>
+                InMemoryAuthService.seeded(userService: context.read<UserService>()),
+          ),
         if (settingsProvider != null)
           ChangeNotifierProvider<SettingsProvider>.value(
             value: settingsProvider!,
@@ -115,48 +145,51 @@ class TripMateApp extends StatelessWidget {
           ChangeNotifierProvider<SettingsProvider>(
             create: (_) => SettingsProvider(
               preferencesService ?? SharedPrefsPreferencesService(),
-            ),
+            )..load(),
           ),
         if (userStore != null)
           ChangeNotifierProvider<UserStore>.value(value: userStore!)
         else
           ChangeNotifierProvider<UserStore>(
-            create: (_) => UserStore(userService ?? FirestoreUserService()),
+            create: (context) => UserStore(context.read<UserService>()),
+          ),
+        if (authProvider != null)
+          ChangeNotifierProvider<AuthProvider>.value(value: authProvider!)
+        else
+          ChangeNotifierProvider<AuthProvider>(
+            create: (context) => AuthProvider(
+              authService: context.read<AuthService>(),
+              userService: context.read<UserService>(),
+              settingsProvider: context.read<SettingsProvider>(),
+              userStore: context.read<UserStore>(),
+            ),
           ),
         if (tripStore != null)
           ChangeNotifierProvider<TripStore>.value(value: tripStore!)
         else
           ChangeNotifierProvider<TripStore>(
-            create: (_) {
-              final store = TripStore(service: tripService);
-              if (tripService != null) store.bindUser(TripStore.demoUserId);
-              return store;
-            },
+            create: (_) => TripStore(
+              service: tripService ?? InMemoryTripService.seeded(),
+              now: tripService == null ? () => DateTime(2027, 7) : null,
+            ),
           ),
         if (groupStore != null)
           ChangeNotifierProvider<GroupStore>.value(value: groupStore!)
         else
           ChangeNotifierProvider<GroupStore>(
-            create: (context) {
-              final store = GroupStore(
-                service: groupService,
-                userStore: _hasProvidedUserStore
-                    ? context.read<UserStore>()
-                    : null,
-              );
-              if (groupService != null) store.bindUser(GroupStore.demoUserId);
-              return store;
-            },
+            create: (context) => GroupStore(
+              service: groupService ?? InMemoryGroupService.seeded(),
+              userService: context.read<UserService>(),
+              userStore: context.read<UserStore>(),
+            ),
           ),
         if (placesStore != null)
           ChangeNotifierProvider<PlacesStore>.value(value: placesStore!)
         else
           ChangeNotifierProvider<PlacesStore>(
             create: (context) => PlacesStore(
-              service: placesService,
-              userStore: _hasProvidedUserStore
-                  ? context.read<UserStore>()
-                  : null,
+              service: placesService ?? InMemoryPlacesService.seeded(),
+              userStore: context.read<UserStore>(),
             ),
           ),
         if (expenseStore != null)
@@ -164,10 +197,8 @@ class TripMateApp extends StatelessWidget {
         else
           ChangeNotifierProvider<ExpenseStore>(
             create: (context) => ExpenseStore(
-              service: expenseService,
-              userStore: _hasProvidedUserStore
-                  ? context.read<UserStore>()
-                  : null,
+              service: expenseService ?? InMemoryExpenseService.seeded(),
+              userStore: context.read<UserStore>(),
             ),
           ),
       ],
@@ -178,21 +209,87 @@ class TripMateApp extends StatelessWidget {
         final languageCode = context.select(
           (SettingsProvider settings) => settings.languageCode,
         );
-        return _TripLogsBinder(
-          child: MaterialApp(
-            title: 'TripMate',
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.light,
-            darkTheme: AppTheme.dark,
-            themeMode: themeMode,
-            locale: Locale(languageCode),
-            navigatorKey: navigatorKey,
-            initialRoute: initialRoute,
-            onGenerateRoute: AppRoute.generate,
+        return _SessionBinder(
+          child: _TripLogsBinder(
+            child: MaterialApp(
+              title: 'TripMate',
+              debugShowCheckedModeBanner: false,
+              theme: AppTheme.light,
+              darkTheme: AppTheme.dark,
+              themeMode: themeMode,
+              locale: Locale(languageCode),
+              navigatorKey: navigatorKey,
+              initialRoute: initialRoute,
+              onGenerateRoute: AppRoute.generate,
+            ),
           ),
         );
       },
     );
+  }
+}
+
+/// Keeps [GroupStore], [TripStore], and [UserStore] synchronized with the
+/// signed-in user in [AuthProvider] without mutating stores during `build`.
+class _SessionBinder extends StatefulWidget {
+  const _SessionBinder({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SessionBinder> createState() => _SessionBinderState();
+}
+
+class _SessionBinderState extends State<_SessionBinder> {
+  String? _boundUid;
+  String? _seededUserKey;
+
+  void _syncSession(String? uid, AppUser? user) {
+    final userKey = user == null ? null : '${user.id}:${user.defaultCurrencyCode}';
+    if (uid == _boundUid && userKey == _seededUserKey) {
+      return;
+    }
+
+    if (uid == null) {
+      if (_boundUid == null) {
+        _seededUserKey = null;
+        return;
+      }
+      _boundUid = null;
+      _seededUserKey = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<ExpenseStore>().clear();
+        context.read<PlacesStore>().clear();
+        context.read<TripStore>().clear();
+        context.read<GroupStore>().clear();
+        context.read<UserStore>().clear();
+      });
+      return;
+    }
+
+    _boundUid = uid;
+    _seededUserKey = userKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (user != null) {
+        context.read<UserStore>().putUser(user);
+      }
+      context.read<GroupStore>().bindUser(uid);
+      context.read<TripStore>().bindUser(uid);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.select(
+      (AuthProvider auth) => (
+        uid: auth.isAuthenticated ? auth.currentUid : null,
+        user: auth.isAuthenticated ? auth.currentUser : null,
+      ),
+    );
+    _syncSession(session.uid, session.user);
+    return widget.child;
   }
 }
 
