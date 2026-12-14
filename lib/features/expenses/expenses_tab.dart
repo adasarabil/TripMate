@@ -11,24 +11,62 @@ import '../trips/trip_format.dart';
 import 'expenses_common.dart';
 
 /// 12 · Trip Detail – Expenses tab body.
-class ExpensesTab extends StatelessWidget {
+class ExpensesTab extends StatefulWidget {
   const ExpensesTab({super.key, required this.tripId});
 
   final String tripId;
 
-  Future<void> _remove(BuildContext context, Expense expense) async {
+  @override
+  State<ExpensesTab> createState() => _ExpensesTabState();
+}
+
+class _ExpensesTabState extends State<ExpensesTab> {
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(covariant ExpensesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tripId != widget.tripId) _bind();
+  }
+
+  void _bind() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<ExpenseStore>().bindTrip(widget.tripId);
+    });
+  }
+
+  Future<void> _remove(Expense expense) async {
+    final store = context.read<ExpenseStore>();
+    final messenger = ScaffoldMessenger.of(context);
     final confirmed = await confirmTripAction(
       context,
       title: 'Remove expense?',
       message: 'Remove “${expense.description}” from this trip?',
       confirmLabel: 'Remove',
     );
-    if (!confirmed || !context.mounted) return;
-    context.read<ExpenseStore>().removeExpense(expense.id);
+    if (!confirmed || !mounted) return;
+    try {
+      await store.removeExpense(expense.id);
+    } catch (error) {
+      showExpenseError(messenger, error);
+    }
+  }
+
+  void _edit(Expense expense) {
+    Navigator.pushNamed<void>(
+      context,
+      AppRoute.addExpense,
+      arguments: ExpenseFormArgs(widget.tripId, expense.id),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final tripId = widget.tripId;
     final trip = context.select((TripStore store) => store.byId(tripId));
     if (trip == null) {
       return const Center(child: Text('This trip could not be found.'));
@@ -83,7 +121,8 @@ class ExpensesTab extends StatelessWidget {
                 child: _ExpenseCard(
                   expense: expense,
                   currencyCode: currency,
-                  onRemove: () => _remove(context, expense),
+                  onEdit: () => _edit(expense),
+                  onRemove: () => _remove(expense),
                 ),
               ),
         ],
@@ -96,7 +135,7 @@ class ExpensesTab extends StatelessWidget {
           onPressed: () => Navigator.pushNamed<void>(
             context,
             AppRoute.addExpense,
-            arguments: tripId,
+            arguments: ExpenseFormArgs(tripId),
           ),
           child: const Icon(Icons.add),
         ),
@@ -187,11 +226,13 @@ class _ExpenseCard extends StatelessWidget {
   const _ExpenseCard({
     required this.expense,
     required this.currencyCode,
+    required this.onEdit,
     required this.onRemove,
   });
 
   final Expense expense;
   final String currencyCode;
+  final VoidCallback onEdit;
   final VoidCallback onRemove;
 
   @override
@@ -248,8 +289,19 @@ class _ExpenseCard extends StatelessWidget {
               ),
             ),
             IconButton(
+              tooltip: 'Edit ${expense.description}',
+              onPressed: onEdit,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              padding: const EdgeInsets.all(6),
+              icon: const Icon(Icons.edit_outlined, size: 17),
+            ),
+            IconButton(
               tooltip: 'Remove ${expense.description}',
               onPressed: onRemove,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              padding: const EdgeInsets.all(6),
               icon: const Icon(Icons.close, size: 16),
             ),
           ],

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/demo_models.dart';
+import '../../services/service_exception.dart';
 import '../trips/trip_format.dart';
 
 /// Shared formatting and small widgets of the expense screens.
@@ -18,6 +19,15 @@ abstract final class ExpenseFormat {
   static String signedMoney(int minor, String currencyCode) {
     if (minor > 0) return '+${money(minor, currencyCode)}';
     return money(minor, currencyCode);
+  }
+
+  /// Plain editable input text for minor units, e.g. 12000 → "120", 12050 → "120.50".
+  static String editableAmount(int minor) {
+    final value = minor.abs();
+    final whole = value ~/ 100;
+    final cents = value % 100;
+    if (cents == 0) return '$whole';
+    return '$whole.${cents.toString().padLeft(2, '0')}';
   }
 
   static String _grouped(int whole) {
@@ -69,6 +79,19 @@ class MemberAvatar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Message to show when an expense write fails.
+String expenseErrorMessage(Object error) => error is DataServiceException
+    ? error.message
+    : 'Something went wrong. Please try again.';
+
+/// Shows [error] in a SnackBar via a pre-captured [ScaffoldMessengerState].
+void showExpenseError(ScaffoldMessengerState messenger, Object error) {
+  if (!messenger.mounted) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(expenseErrorMessage(error))));
 }
 
 /// Small uppercase heading such as "EXPENSES" or "BALANCES".

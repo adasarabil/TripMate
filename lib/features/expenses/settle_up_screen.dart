@@ -10,13 +10,47 @@ import '../../ui/app_theme.dart';
 import 'expenses_common.dart';
 
 /// 14 · Settle Up: the fewest "X pays Y" transfers and each net balance.
-class SettleUpScreen extends StatelessWidget {
+class SettleUpScreen extends StatefulWidget {
   const SettleUpScreen({super.key, required this.tripId});
 
   final String tripId;
 
   @override
+  State<SettleUpScreen> createState() => _SettleUpScreenState();
+}
+
+class _SettleUpScreenState extends State<SettleUpScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(covariant SettleUpScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tripId != widget.tripId) _bind();
+  }
+
+  void _bind() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<ExpenseStore>().bindTrip(widget.tripId);
+    });
+  }
+
+  Future<void> _markPaid(Settlement transfer) async {
+    final store = context.read<ExpenseStore>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await store.markPaid(widget.tripId, transfer);
+    } catch (error) {
+      showExpenseError(messenger, error);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final tripId = widget.tripId;
     final trip = context.select((TripStore store) => store.byId(tripId));
     if (trip == null) {
       return const UnavailableScreen(message: 'This trip could not be found.');
@@ -75,7 +109,7 @@ class SettleUpScreen extends StatelessWidget {
                     transfer: transfer,
                     currencyCode: currency,
                     paid: store.isPaid(tripId, transfer),
-                    onPaid: () => store.markPaid(tripId, transfer),
+                    onPaid: () => _markPaid(transfer),
                   ),
                 ),
               if (allPaid)
