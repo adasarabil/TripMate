@@ -10,6 +10,7 @@ import 'package:tripmate/services/seed_service.dart';
 import 'package:tripmate/services/service_exception.dart';
 import 'package:tripmate/services/user_service.dart';
 
+import '../helpers/fake_auth_service.dart';
 import '../helpers/fake_preferences_service.dart';
 import '../helpers/fake_user_service.dart';
 import '../helpers/test_app.dart';
@@ -486,8 +487,20 @@ void main() {
         final settings = SettingsProvider(fakePrefs);
         await settings.load();
 
+        final userService = FakeUserService.seeded();
+        final ada = (await userService.getUser('ada'))!.copyWith(
+          defaultCurrencyCode: 'TRY',
+        );
+        await userService.upsertUser(ada);
+        final authService = FakeAuthService.seeded(
+          userService: userService,
+          initialUid: 'ada',
+        );
+
         await tester.pumpWidget(
           buildTestApp(
+            authService: authService,
+            userService: userService,
             settingsProvider: settings,
             initialRoute: AppRoute.home,
             navigatorKey: navigator,

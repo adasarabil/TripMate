@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:tripmate/app/demo_session.dart';
 import 'package:tripmate/app/step22_routes.dart';
 import 'package:tripmate/data/expense_store.dart';
 import 'package:tripmate/data/places_store.dart';
@@ -94,7 +93,7 @@ void main() {
     },
   );
 
-  testWidgets('Sign Up shows field errors and starts the same demo session', (
+  testWidgets('Sign Up shows field errors and signs in as the new user', (
     tester,
   ) async {
     await tester.pumpWidget(buildTestApp());
@@ -109,11 +108,11 @@ void main() {
     expect(find.text('Enter a valid email address'), findsOneWidget);
     expect(find.text('Passwords do not match'), findsOneWidget);
 
-    await tester.enterText(username, 'ada_demo');
-    await tester.enterText(_email, 'ada@example.com');
+    await tester.enterText(username, 'AdaNew');
+    await tester.enterText(_email, 'newada@example.com');
     await tester.enterText(_confirmation, 'tripmate123');
     await _tap(tester, _filled('Create Account'));
-    expect(find.text('Hi, Ada!'), findsOneWidget);
+    expect(find.text('No trips yet'), findsOneWidget);
     expect(_navigator(tester).canPop(), isFalse);
   });
 
@@ -147,15 +146,16 @@ void main() {
     expect(_navigator(tester).canPop(), isFalse);
 
     final context = tester.element(find.byType(BottomNavigationBar));
-    final session = context.read<DemoSession>();
-    expect(session.currentTab, AppMainTab.profile);
-    await context.read<SettingsProvider>().setThemeMode(ThemeMode.dark);
+    final settings = context.read<SettingsProvider>();
+    expect(settings.currentTab, AppMainTab.profile);
+    await settings.setThemeMode(ThemeMode.dark);
     await tester.pumpAndSettle();
     expect(Theme.of(context).brightness, Brightness.dark);
-    AppRoute.logOut(context);
+    await AppRoute.logOut(context);
     await tester.pumpAndSettle();
-    expect(find.text('TripMate'), findsOneWidget);
-    expect(session.currentTab, AppMainTab.trips);
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Signed out.'), findsOneWidget);
+    expect(settings.currentTab, AppMainTab.trips);
     expect(_navigator(tester).canPop(), isFalse);
   });
 
@@ -284,8 +284,11 @@ void main() {
         final signUp = find.widgetWithText(OutlinedButton, 'Sign Up');
         await _tap(tester, signUp);
         for (final (field, value) in [
-          (find.byKey(const Key('auth-username')), 'ada_demo'),
-          (_email, 'ada@example.com'),
+          (
+            find.byKey(const Key('auth-username')),
+            'new_${size.width.toInt()}',
+          ),
+          (_email, 'new_${size.width.toInt()}@example.com'),
           (_password, 'tripmate123'),
           (_confirmation, 'tripmate123'),
         ]) {
@@ -298,6 +301,12 @@ void main() {
         await _tap(tester, submit);
         tester.view.resetViewInsets();
         await tester.pumpAndSettle();
+        expect(find.byType(FloatingActionButton), findsOneWidget);
+
+        await AppRoute.logOut(tester.element(find.byType(Scaffold).last));
+        await tester.pumpAndSettle();
+        await _enterLogin(tester);
+        await _tap(tester, _filled('Log In'));
 
         final fab = find.byType(FloatingActionButton);
         expect(fab, findsOneWidget);

@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:tripmate/app/demo_session.dart';
 import 'package:tripmate/data/expense_store.dart';
+import 'package:tripmate/data/settings_provider.dart';
 import 'package:tripmate/main.dart';
 import 'package:tripmate/services/service_exception.dart';
 
@@ -266,8 +266,8 @@ void main() {
     await _tap(tester, find.byKey(const Key('profile-currency')));
     await _tap(tester, find.text('USD').last);
     final context = tester.element(find.text('Ada Derviş Sarabil'));
-    final session = context.read<DemoSession>();
-    expect(session.defaultCurrencyCode, 'USD');
+    final settings = context.read<SettingsProvider>();
+    expect(settings.defaultCurrencyCode, 'USD');
 
     await _tap(tester, find.byTooltip('Settings'));
     await tester.binding.handlePopRoute();
@@ -275,8 +275,11 @@ void main() {
     expect(find.text('Ada Derviş Sarabil'), findsOneWidget);
 
     await _tap(tester, find.widgetWithText(OutlinedButton, 'Log Out'));
-    expect(find.text('TripMate'), findsOneWidget);
-    expect(session.currentTab, AppMainTab.trips);
+    expect(find.text('Log out?'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilledButton, 'Log Out'));
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Signed out.'), findsOneWidget);
+    expect(settings.currentTab, AppMainTab.trips);
   });
 
   testWidgets('add expense form fits a small phone', (tester) async {
