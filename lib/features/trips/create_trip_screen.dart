@@ -31,6 +31,10 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   String? _groupError;
   var _submitting = false;
 
+  /// True while the confirmation dialog is open, so a second tap does not
+  /// open another one. The button only shows progress once confirmed.
+  var _confirming = false;
+
   @override
   void initState() {
     super.initState();
@@ -79,7 +83,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   }
 
   Future<void> _submit() async {
-    if (_submitting) return;
+    if (_submitting || _confirming) return;
     setState(() {
       _groupError = null;
       _autovalidate = AutovalidateMode.onUserInteraction;
@@ -89,9 +93,10 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     final groups = context.read<GroupStore>();
     final title = _title.text.trim();
     final groupName = groups.byId(_groupId!)?.name ?? 'your group';
-    setState(() => _submitting = true);
+    _confirming = true;
+    final bool? confirmed;
     try {
-      final confirmed = await showDialog<bool>(
+      confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Create trip?'),
@@ -111,8 +116,13 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
           ],
         ),
       );
-      if (confirmed != true || !mounted) return;
+    } finally {
+      _confirming = false;
+    }
+    if (confirmed != true || !mounted) return;
 
+    setState(() => _submitting = true);
+    try {
       // The group may have been removed while the dialog was open.
       if (groups.byId(_groupId!) == null) {
         setState(() {
