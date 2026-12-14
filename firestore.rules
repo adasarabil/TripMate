@@ -66,7 +66,8 @@ service cloud.firestore {
     //   - coverAsset: string | null (optional, <= 256 chars)
     //   - imageUrl: string | null (optional, http/https URL, <= 1024 chars)
     //   - createdAt: timestamp | ISO-8601 string | null (optional, immutable)
-    //   - stops: list (required, 0..50 CityStop maps)
+    //   - stops: list (required, 0..50 CityStop maps; a stop may carry
+    //     latitude/longitude, both or neither)
     //
     // Subcollections under trips/{tripId}:
     //   - transport_options/{optionId}
@@ -319,7 +320,9 @@ service cloud.firestore {
           'arrival',
           'departure',
           'hotelName',
-          'hotelAddress'
+          'hotelAddress',
+          'latitude',
+          'longitude'
         ]) &&
         hasRequiredFields(stop, [
           'id',
@@ -335,7 +338,17 @@ service cloud.firestore {
         isValidCalendarDate(stop.departure) &&
         stop.departure >= stop.arrival &&
         isValidBoundedString(stop.hotelName, 0, 160) &&
-        isValidBoundedString(stop.hotelAddress, 0, 250);
+        isValidBoundedString(stop.hotelAddress, 0, 250) &&
+        isValidOptionalLocation(stop);
+    }
+
+    // Map location of a city stop: both or neither of latitude/longitude.
+    function isValidOptionalLocation(stop) {
+      return (!('latitude' in stop) && !('longitude' in stop)) ||
+        ('latitude' in stop && 'longitude' in stop &&
+          stop.latitude is number && stop.longitude is number &&
+          stop.latitude >= -90 && stop.latitude <= 90 &&
+          stop.longitude >= -180 && stop.longitude <= 180);
     }
 
     function isValidTrip(data, tripId) {
@@ -505,7 +518,10 @@ service cloud.firestore {
           'paidByUserId',
           'sharesMinorById',
           'splitType',
-          'createdAt'
+          'createdAt',
+          'originalCurrencyCode',
+          'originalAmountMinor',
+          'exchangeRate'
         ]) &&
         hasRequiredFields(data, [
           'id',
@@ -529,7 +545,25 @@ service cloud.firestore {
         data.sharesMinorById.size() >= 1 &&
         data.sharesMinorById.size() <= 50 &&
         data.splitType in ['equal', 'custom'] &&
-        isValidNullableTimestampOrDateString(data, 'createdAt');
+        isValidNullableTimestampOrDateString(data, 'createdAt') &&
+        isValidOptionalForeignAmount(data);
+    }
+
+    // What was paid in another currency and the rate fixed at save: all
+    // three fields together, or none of them.
+    function isValidOptionalForeignAmount(data) {
+      return (!('originalCurrencyCode' in data) &&
+          !('originalAmountMinor' in data) &&
+          !('exchangeRate' in data)) ||
+        ('originalCurrencyCode' in data &&
+          'originalAmountMinor' in data &&
+          'exchangeRate' in data &&
+          isValidCurrencyCode(data.originalCurrencyCode) &&
+          data.originalAmountMinor is int &&
+          data.originalAmountMinor > 0 &&
+          data.originalAmountMinor <= 1000000000000 &&
+          data.exchangeRate is number &&
+          data.exchangeRate > 0);
     }
 
     function isValidSettlementState(data, docId) {

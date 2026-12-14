@@ -124,9 +124,12 @@ class Expense {
     'sharesMinorById': Map<String, int>.of(sharesMinorById),
     'splitType': splitType.name,
     'createdAt': createdAt == null ? null : formatDateTimeUtc(createdAt!),
-    'originalCurrencyCode': originalCurrencyCode,
-    'originalAmountMinor': originalAmountMinor,
-    'exchangeRate': exchangeRate,
+    // Only written for an expense paid in another currency.
+    if (isForeign) ...{
+      'originalCurrencyCode': originalCurrencyCode,
+      'originalAmountMinor': originalAmountMinor,
+      'exchangeRate': exchangeRate,
+    },
   };
 
   Map<String, dynamic> toJson() => toMap();

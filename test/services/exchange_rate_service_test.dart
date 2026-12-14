@@ -126,6 +126,12 @@ void main() {
         'splitType': 'equal',
       };
       expect(Expense.fromMap(base).isForeign, isFalse);
+      // Security rules only accept these fields together, so an expense in
+      // the trip currency must not write them at all.
+      final map = Expense.fromMap(base).toMap();
+      expect(map.containsKey('originalCurrencyCode'), isFalse);
+      expect(map.containsKey('originalAmountMinor'), isFalse);
+      expect(map.containsKey('exchangeRate'), isFalse);
       for (final partial in [
         {'originalCurrencyCode': 'CHF', 'originalAmountMinor': 900},
         {'originalCurrencyCode': 'CHF', 'exchangeRate': 1.1},
