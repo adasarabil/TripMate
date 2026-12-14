@@ -223,7 +223,8 @@ class _ExpenseCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Paid by ${memberName(expense.paidByUserId)} · $split',
+                    'Paid by ${memberName(expense.paidByUserId)} · $split'
+                    '${expense.isForeign ? ' · ${ExpenseFormat.money(expense.originalAmountMinor!, expense.originalCurrencyCode!)}' : ''}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(

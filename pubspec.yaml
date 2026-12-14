@@ -17,6 +17,9 @@ dependencies:
   provider: ^6.1.5+1
   share_plus: ^13.3.1
   shared_preferences: ^2.5.6
+  flutter_map: 8.4.0
+  latlong2: 0.10.1
+  http: 1.6.0
 
 dev_dependencies:
   flutter_test:

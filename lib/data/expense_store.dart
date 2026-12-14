@@ -96,8 +96,25 @@ class ExpenseStore extends ChangeNotifier {
     required String paidByUserId,
     required Map<String, int> sharesMinorById,
     required SplitType splitType,
+    String? originalCurrencyCode,
+    int? originalAmountMinor,
+    double? exchangeRate,
   }) {
     final text = description.trim();
+    final foreignFields = [
+      originalCurrencyCode,
+      originalAmountMinor,
+      exchangeRate,
+    ];
+    if (foreignFields.any((f) => f != null) &&
+        (foreignFields.any((f) => f == null) ||
+            originalAmountMinor! <= 0 ||
+            exchangeRate! <= 0)) {
+      throw ArgumentError(
+        'originalCurrencyCode, originalAmountMinor and exchangeRate '
+        'must be given together and be positive',
+      );
+    }
     if (text.isEmpty) {
       throw ArgumentError.value(description, 'description', 'is empty');
     }
@@ -136,6 +153,9 @@ class ExpenseStore extends ChangeNotifier {
         paidByUserId: paidByUserId,
         sharesMinorById: shares,
         splitType: splitType,
+        originalCurrencyCode: originalCurrencyCode,
+        originalAmountMinor: originalAmountMinor,
+        exchangeRate: exchangeRate,
       ),
     );
     _paidByTrip.remove(tripId);
