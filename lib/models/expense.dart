@@ -20,6 +20,12 @@ enum SplitType {
 
 /// One shared expense of a trip. Money is always kept in minor units
 /// (cents) so splits never lose a cent to rounding.
+///
+/// [amountMinor] and the shares are always in the trip currency. An expense
+/// paid in another currency also keeps what was paid
+/// ([originalAmountMinor] in [originalCurrencyCode]) and the [exchangeRate]
+/// used, fixed when it was saved, so later rate changes never move the
+/// balances.
 @immutable
 class Expense {
   Expense({
@@ -31,6 +37,9 @@ class Expense {
     required Map<String, int> sharesMinorById,
     required this.splitType,
     this.createdAt,
+    this.originalCurrencyCode,
+    this.originalAmountMinor,
+    this.exchangeRate,
   }) : sharesMinorById = Map.unmodifiable(sharesMinorById);
 
   final String id;
@@ -44,11 +53,37 @@ class Expense {
   final SplitType splitType;
   final DateTime? createdAt;
 
+  /// Currency the expense was paid in, when it differs from the trip's.
+  final String? originalCurrencyCode;
+
+  /// Amount paid, in minor units of [originalCurrencyCode].
+  final int? originalAmountMinor;
+
+  /// Trip currency units per one unit of [originalCurrencyCode].
+  final double? exchangeRate;
+
+  /// True when the expense was paid in another currency and converted.
+  bool get isForeign =>
+      originalCurrencyCode != null &&
+      originalAmountMinor != null &&
+      exchangeRate != null;
+
   /// Builds an expense from a Firestore document or JSON map. Missing or
   /// broken fields fall back to safe defaults instead of throwing; negative
   /// amounts become 0 and negative shares are dropped.
   factory Expense.fromMap(Map<String, dynamic> map, {String? id}) {
     final amount = parseInt(map['amountMinor']);
+    final originalCurrency = parseOptionalString(map['originalCurrencyCode']);
+    final originalAmount = map['originalAmountMinor'] == null
+        ? null
+        : parseInt(map['originalAmountMinor']);
+    final rate = _parseRate(map['exchangeRate']);
+    // The three fields only mean something together.
+    final foreign =
+        originalCurrency != null &&
+        originalAmount != null &&
+        originalAmount > 0 &&
+        rate != null;
     return Expense(
       id: parseOptionalString(id) ?? parseString(map['id']),
       tripId: parseString(map['tripId']),
@@ -61,7 +96,21 @@ class Expense {
       },
       splitType: SplitType.fromString(map['splitType']),
       createdAt: parseOptionalDateTime(map['createdAt']),
+      originalCurrencyCode: foreign ? originalCurrency.toUpperCase() : null,
+      originalAmountMinor: foreign ? originalAmount : null,
+      exchangeRate: foreign ? rate : null,
     );
+  }
+
+  /// A positive finite rate from a number or numeric text, otherwise null.
+  static double? _parseRate(dynamic value) {
+    final rate = switch (value) {
+      num number => number.toDouble(),
+      String text => double.tryParse(text.trim()),
+      _ => null,
+    };
+    if (rate == null || !rate.isFinite || rate <= 0) return null;
+    return rate;
   }
 
   factory Expense.fromJson(Map<String, dynamic> json) => Expense.fromMap(json);
@@ -75,6 +124,12 @@ class Expense {
     'sharesMinorById': Map<String, int>.of(sharesMinorById),
     'splitType': splitType.name,
     'createdAt': createdAt == null ? null : formatDateTimeUtc(createdAt!),
+    // Only written for an expense paid in another currency.
+    if (isForeign) ...{
+      'originalCurrencyCode': originalCurrencyCode,
+      'originalAmountMinor': originalAmountMinor,
+      'exchangeRate': exchangeRate,
+    },
   };
 
   Map<String, dynamic> toJson() => toMap();
@@ -88,6 +143,10 @@ class Expense {
     Map<String, int>? sharesMinorById,
     SplitType? splitType,
     DateTime? createdAt,
+    String? originalCurrencyCode,
+    int? originalAmountMinor,
+    double? exchangeRate,
+    bool clearForeign = false,
   }) {
     return Expense(
       id: id ?? this.id,
@@ -98,6 +157,13 @@ class Expense {
       sharesMinorById: sharesMinorById ?? this.sharesMinorById,
       splitType: splitType ?? this.splitType,
       createdAt: createdAt ?? this.createdAt,
+      originalCurrencyCode: clearForeign
+          ? null
+          : originalCurrencyCode ?? this.originalCurrencyCode,
+      originalAmountMinor: clearForeign
+          ? null
+          : originalAmountMinor ?? this.originalAmountMinor,
+      exchangeRate: clearForeign ? null : exchangeRate ?? this.exchangeRate,
     );
   }
 
@@ -111,7 +177,10 @@ class Expense {
       other.paidByUserId == paidByUserId &&
       mapEquals(other.sharesMinorById, sharesMinorById) &&
       other.splitType == splitType &&
-      other.createdAt == createdAt;
+      other.createdAt == createdAt &&
+      other.originalCurrencyCode == originalCurrencyCode &&
+      other.originalAmountMinor == originalAmountMinor &&
+      other.exchangeRate == exchangeRate;
 
   @override
   int get hashCode => Object.hash(
@@ -127,6 +196,9 @@ class Expense {
     ),
     splitType,
     createdAt,
+    originalCurrencyCode,
+    originalAmountMinor,
+    exchangeRate,
   );
 }
 

@@ -18,7 +18,16 @@ abstract final class TripFormat {
     'Dec',
   ];
 
-  static const currencies = ['EUR', 'USD', 'GBP', 'TRY'];
+  static const currencies = [
+    'EUR',
+    'USD',
+    'GBP',
+    'TRY',
+    'CHF',
+    'CZK',
+    'HUF',
+    'PLN',
+  ];
 
   static const _symbols = {'EUR': '€', 'USD': r'$', 'GBP': '£', 'TRY': '₺'};
 

@@ -6,8 +6,10 @@ import '../../data/trip_store.dart' show TripStore;
 import '../../models/models.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import 'trip_calendar.dart';
 import 'trip_feedback.dart';
 import 'trip_format.dart';
+import 'trip_map_screen.dart';
 
 /// 06 · Trip Detail – Route. Body only; the shared shell owns the app bar.
 class RouteTab extends StatelessWidget {
@@ -35,6 +37,35 @@ class RouteTab extends StatelessWidget {
       await context.read<TripStore>().moveStop(tripId, oldIndex, newIndex);
     } catch (error) {
       showTripError(messenger, error, colorScheme: colorScheme);
+    }
+  }
+
+  void _openMap(BuildContext context) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(builder: (_) => TripMapScreen(tripId: tripId)),
+  );
+
+  Future<void> _exportCalendar(BuildContext context) async {
+    final store = context.read<TripStore>();
+    final trip = store.byId(tripId);
+    if (trip == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final box = context.findRenderObject() as RenderBox?;
+    String? message;
+    try {
+      final shared = await shareTripCalendar(
+        trip,
+        store.legsOf(tripId),
+        origin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+      );
+      if (!shared) message = 'Sharing is not available on this device.';
+    } catch (_) {
+      message = 'Could not share the calendar file. Please try again.';
+    }
+    if (message != null && messenger.mounted) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -127,7 +158,12 @@ class RouteTab extends StatelessWidget {
                   const LinearProgressIndicator(),
                   const SizedBox(height: AppSpacing.sm),
                 ],
-                _RouteSummary(trip: trip, summary: summary),
+                _RouteSummary(
+                  trip: trip,
+                  summary: summary,
+                  onOpenMap: () => _openMap(context),
+                  onExportCalendar: _exportCalendar,
+                ),
               ],
             ),
           ),
@@ -152,10 +188,19 @@ class RouteTab extends StatelessWidget {
 }
 
 class _RouteSummary extends StatelessWidget {
-  const _RouteSummary({required this.trip, required this.summary});
+  const _RouteSummary({
+    required this.trip,
+    required this.summary,
+    this.onOpenMap,
+    this.onExportCalendar,
+  });
 
   final Trip trip;
   final RouteCostSummary summary;
+
+  /// Shown as icon buttons once the route has cities.
+  final VoidCallback? onOpenMap;
+  final Future<void> Function(BuildContext buttonContext)? onExportCalendar;
 
   @override
   Widget build(BuildContext context) {
@@ -184,10 +229,34 @@ class _RouteSummary extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '$count ${count == 1 ? 'city' : 'cities'} · '
-              '${TripFormat.dateRange(trip.start, trip.end)}',
-              style: theme.textTheme.titleSmall,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$count ${count == 1 ? 'city' : 'cities'} · '
+                    '${TripFormat.dateRange(trip.start, trip.end)}',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                if (onOpenMap case final open?)
+                  IconButton(
+                    key: const Key('route-open-map'),
+                    tooltip: 'Show route on map',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: open,
+                    icon: const Icon(Icons.map_outlined),
+                  ),
+                if (onExportCalendar case final export?)
+                  Builder(
+                    builder: (buttonContext) => IconButton(
+                      key: const Key('route-export-calendar'),
+                      tooltip: 'Add trip to calendar',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => export(buttonContext),
+                      icon: const Icon(Icons.event_outlined),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: AppSpacing.xs),
             Text.rich(
@@ -251,11 +320,7 @@ class _StopItem extends StatelessWidget {
       try {
         final removed = await store.removeStop(trip.id, stop.id);
         if (removed) {
-          showTripSuccess(
-            messenger,
-            'Stop removed.',
-            colorScheme: colorScheme,
-          );
+          showTripSuccess(messenger, 'Stop removed.', colorScheme: colorScheme);
         }
       } catch (error) {
         showTripError(messenger, error, colorScheme: colorScheme);

@@ -170,6 +170,10 @@ class ExpenseStore extends ChangeNotifier {
   }
 
   /// Adds one expense and returns its new ID.
+  ///
+  /// [amountMinor] and the shares are in the trip currency. For an expense
+  /// paid in another currency, also pass what was paid and the rate used;
+  /// the rate stays fixed so balances never change afterwards.
   /// Throws [ArgumentError] when the data is invalid; nothing is saved then.
   Future<String> addExpense({
     required String tripId,
@@ -178,7 +182,11 @@ class ExpenseStore extends ChangeNotifier {
     required String paidByUserId,
     required Map<String, int> sharesMinorById,
     required SplitType splitType,
+    String? originalCurrencyCode,
+    int? originalAmountMinor,
+    double? exchangeRate,
   }) async {
+    _validateForeign(originalCurrencyCode, originalAmountMinor, exchangeRate);
     final validated = _validateFields(
       description: description,
       amountMinor: amountMinor,
@@ -196,6 +204,9 @@ class ExpenseStore extends ChangeNotifier {
       sharesMinorById: validated.shares,
       splitType: splitType,
       createdAt: _now().toUtc(),
+      originalCurrencyCode: originalCurrencyCode,
+      originalAmountMinor: originalAmountMinor,
+      exchangeRate: exchangeRate,
     );
     final id = await _service.addExpense(draft);
     final saved = draft.copyWith(id: id);
@@ -218,6 +229,11 @@ class ExpenseStore extends ChangeNotifier {
     if (expense.tripId.trim().isEmpty) {
       throw ArgumentError.value(expense.tripId, 'expense.tripId', 'is empty');
     }
+    _validateForeign(
+      expense.originalCurrencyCode,
+      expense.originalAmountMinor,
+      expense.exchangeRate,
+    );
     final validated = _validateFields(
       description: expense.description,
       amountMinor: expense.amountMinor,
@@ -290,6 +306,25 @@ class ExpenseStore extends ChangeNotifier {
     if (memberIds.isEmpty || amountMinor <= 0) return const [];
     final rest = amountMinor % memberIds.length;
     return List.unmodifiable(memberIds.take(rest));
+  }
+
+  static void _validateForeign(
+    String? currencyCode,
+    int? amountMinor,
+    double? rate,
+  ) {
+    final fields = [currencyCode, amountMinor, rate];
+    if (fields.every((f) => f == null)) return;
+    if (fields.any((f) => f == null) ||
+        currencyCode!.trim().isEmpty ||
+        amountMinor! <= 0 ||
+        rate! <= 0 ||
+        !rate.isFinite) {
+      throw ArgumentError(
+        'originalCurrencyCode, originalAmountMinor and exchangeRate '
+        'must be given together and be positive',
+      );
+    }
   }
 
   static ({String description, Map<String, int> shares}) _validateFields({

@@ -440,6 +440,60 @@ void main() {
     });
   });
 
+  group('map locations', () {
+    test(
+      'editing dates keeps the location, a new city or address drops it',
+      () async {
+        final store = await _bound(service);
+        expect(store.stopById(_trip, 'rome')!.hasLocation, isTrue);
+
+        Future<void> save({
+          String name = 'Rome',
+          String address = 'Rome, Italy',
+        }) => store.saveStop(
+          _trip,
+          stopId: 'rome',
+          name: name,
+          arrival: DateTime(2027, 7, 12),
+          departure: DateTime(2027, 7, 13),
+          hotelName: 'Hotel Roma',
+          hotelAddress: address,
+        );
+        await save();
+        expect(store.stopById(_trip, 'rome')!.latitude, 41.9028);
+        await save(address: 'Via Nazionale 7, Rome');
+        expect(store.stopById(_trip, 'rome')!.hasLocation, isFalse);
+      },
+    );
+
+    test('found locations are saved only for stops without one', () async {
+      final store = await _bound(service);
+      await store.saveStop(
+        _trip,
+        stopId: 'rome',
+        name: 'Roma',
+        arrival: DateTime(2027, 7, 12),
+        departure: DateTime(2027, 7, 14),
+        hotelName: 'Hotel Roma',
+        hotelAddress: 'Rome, Italy',
+      );
+      final writes = service.writeCount;
+      await store.saveStopLocations(_trip, {
+        'rome': (latitude: 41.9, longitude: 12.5),
+        'florence': (latitude: 0, longitude: 0),
+        'gone': (latitude: 1, longitude: 1),
+      });
+      expect(service.writeCount, writes + 1);
+      expect(store.stopById(_trip, 'rome')!.latitude, 41.9);
+      expect(store.stopById(_trip, 'florence')!.latitude, 43.7696);
+
+      await store.saveStopLocations(_trip, {
+        'rome': (latitude: 1, longitude: 1),
+      });
+      expect(service.writeCount, writes + 1);
+    });
+  });
+
   group('input parsing', () {
     test('money accepts dot decimals only', () {
       expect(parseMoneyMinor('19'), 1900);

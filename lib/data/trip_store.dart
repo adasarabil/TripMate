@@ -210,7 +210,10 @@ class TripStore extends ChangeNotifier {
     final stops = List.of(trip.stops);
 
     final id = stopId ?? _service.generateId();
-    final stop = CityStop(
+    final index = stopId == null ? -1 : stops.indexWhere((s) => s.id == stopId);
+    if (stopId != null && index < 0) return null;
+    final old = index < 0 ? null : stops[index];
+    var stop = CityStop(
       id: id,
       name: name.trim(),
       arrival: _dateOnly(arrival),
@@ -218,16 +221,48 @@ class TripStore extends ChangeNotifier {
       hotelName: hotelName.trim(),
       hotelAddress: hotelAddress.trim(),
     );
-    if (stopId == null) {
+    // The map location still fits while the city and address are the same.
+    if (old != null &&
+        old.hasLocation &&
+        old.name == stop.name &&
+        old.hotelAddress == stop.hotelAddress) {
+      stop = stop.copyWith(latitude: old.latitude, longitude: old.longitude);
+    }
+    if (old == null) {
       stops.add(stop);
     } else {
-      final index = stops.indexWhere((s) => s.id == stopId);
-      if (index < 0) return null;
       stops[index] = stop;
     }
     await _service.saveStops(tripId, stops);
     _putStops(tripId, stops);
     return id;
+  }
+
+  /// Saves map locations found for stops of [tripId], keyed by stop ID, so
+  /// the map does not have to look them up again. Stops that are gone or
+  /// already have a location are left as they are.
+  Future<void> saveStopLocations(
+    String tripId,
+    Map<String, ({double latitude, double longitude})> locations,
+  ) async {
+    final trip = byId(tripId);
+    if (trip == null) return;
+    var changed = false;
+    final stops = <CityStop>[];
+    for (final stop in trip.stops) {
+      final found = locations[stop.id];
+      if (found == null || stop.hasLocation) {
+        stops.add(stop);
+        continue;
+      }
+      changed = true;
+      stops.add(
+        stop.copyWith(latitude: found.latitude, longitude: found.longitude),
+      );
+    }
+    if (!changed) return;
+    await _service.saveStops(tripId, stops);
+    _putStops(tripId, stops);
   }
 
   /// Removes a stop and every transport option that starts or ends there.

@@ -6,6 +6,9 @@ import 'model_parsers.dart';
 ///
 /// [arrival] and [departure] are calendar days, so they are saved as
 /// `'YYYY-MM-DD'` and never shift with the device time zone.
+///
+/// [latitude] and [longitude] place the stop on the trip map. They are
+/// optional: a stop without them is looked up by name when the map opens.
 @immutable
 class CityStop {
   const CityStop({
@@ -15,7 +18,9 @@ class CityStop {
     required this.departure,
     required this.hotelName,
     required this.hotelAddress,
-  });
+    this.latitude,
+    this.longitude,
+  }) : assert((latitude == null) == (longitude == null));
 
   final String id;
   final String name;
@@ -23,6 +28,10 @@ class CityStop {
   final DateTime departure;
   final String hotelName;
   final String hotelAddress;
+  final double? latitude;
+  final double? longitude;
+
+  bool get hasLocation => latitude != null && longitude != null;
 
   /// Builds a stop from a Firestore or JSON map. If only one of the two days
   /// is valid it is used for both, and a departure before the arrival is
@@ -33,6 +42,9 @@ class CityStop {
       fallback: parseDateOnly(map['departure']),
     );
     final departure = parseDateOnly(map['departure'], fallback: arrival);
+    final latitude = _parseCoordinate(map['latitude'], 90);
+    final longitude = _parseCoordinate(map['longitude'], 180);
+    final located = latitude != null && longitude != null;
     return CityStop(
       id: parseOptionalString(id) ?? parseString(map['id']),
       name: parseString(map['name'], fallback: 'Unnamed city'),
@@ -40,7 +52,22 @@ class CityStop {
       departure: departure.isBefore(arrival) ? arrival : departure,
       hotelName: parseString(map['hotelName']),
       hotelAddress: parseString(map['hotelAddress']),
+      latitude: located ? latitude : null,
+      longitude: located ? longitude : null,
     );
+  }
+
+  /// A finite number within ±[limit], otherwise null.
+  static double? _parseCoordinate(dynamic value, double limit) {
+    final number = switch (value) {
+      num n => n.toDouble(),
+      String text => double.tryParse(text.trim()),
+      _ => null,
+    };
+    if (number == null || !number.isFinite || number.abs() > limit) {
+      return null;
+    }
+    return number;
   }
 
   factory CityStop.fromJson(Map<String, dynamic> json) =>
@@ -53,6 +80,8 @@ class CityStop {
     'departure': formatDateOnly(departure),
     'hotelName': hotelName,
     'hotelAddress': hotelAddress,
+    if (hasLocation) 'latitude': latitude,
+    if (hasLocation) 'longitude': longitude,
   };
 
   Map<String, dynamic> toJson() => toMap();
@@ -64,6 +93,9 @@ class CityStop {
     DateTime? departure,
     String? hotelName,
     String? hotelAddress,
+    double? latitude,
+    double? longitude,
+    bool clearLocation = false,
   }) {
     return CityStop(
       id: id ?? this.id,
@@ -72,6 +104,8 @@ class CityStop {
       departure: departure ?? this.departure,
       hotelName: hotelName ?? this.hotelName,
       hotelAddress: hotelAddress ?? this.hotelAddress,
+      latitude: clearLocation ? null : latitude ?? this.latitude,
+      longitude: clearLocation ? null : longitude ?? this.longitude,
     );
   }
 
@@ -84,9 +118,19 @@ class CityStop {
           other.arrival == arrival &&
           other.departure == departure &&
           other.hotelName == hotelName &&
-          other.hotelAddress == hotelAddress;
+          other.hotelAddress == hotelAddress &&
+          other.latitude == latitude &&
+          other.longitude == longitude;
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, arrival, departure, hotelName, hotelAddress);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    arrival,
+    departure,
+    hotelName,
+    hotelAddress,
+    latitude,
+    longitude,
+  );
 }
