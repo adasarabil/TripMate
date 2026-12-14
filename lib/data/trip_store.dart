@@ -172,6 +172,21 @@ class TripStore extends ChangeNotifier {
     _putTrip(trip);
   }
 
+  /// Sets the trip's spending target in minor units of its currency, or
+  /// removes it when [budgetMinor] is null.
+  Future<void> setBudget(String tripId, int? budgetMinor) async {
+    if (budgetMinor != null && budgetMinor <= 0) {
+      throw ArgumentError.value(budgetMinor, 'budgetMinor', 'must be > 0');
+    }
+    final trip = byId(tripId);
+    if (trip == null || trip.budgetMinor == budgetMinor) return;
+    await updateTrip(
+      budgetMinor == null
+          ? trip.copyWith(clearBudget: true)
+          : trip.copyWith(budgetMinor: budgetMinor),
+    );
+  }
+
   /// Deletes the trip with everything under it. Returns false if it is not
   /// in the store.
   Future<bool> removeTrip(String id) async {

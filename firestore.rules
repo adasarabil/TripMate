@@ -66,6 +66,7 @@ service cloud.firestore {
     //   - coverAsset: string | null (optional, <= 256 chars)
     //   - imageUrl: string | null (optional, http/https URL, <= 1024 chars)
     //   - createdAt: timestamp | ISO-8601 string | null (optional, immutable)
+    //   - budgetMinor: int (optional, > 0, trip currency minor units)
     //   - stops: list (required, 0..50 CityStop maps; a stop may carry
     //     latitude/longitude, both or neither)
     //
@@ -365,7 +366,8 @@ service cloud.firestore {
           'coverAsset',
           'imageUrl',
           'createdAt',
-          'stops'
+          'stops',
+          'budgetMinor'
         ]) &&
         hasRequiredFields(data, [
           'id',
@@ -392,6 +394,10 @@ service cloud.firestore {
         isValidNullableUrl(data, 'imageUrl') &&
         isValidNullableTimestampOrDateString(data, 'createdAt') &&
         isValidList(data.stops, 0, 50) &&
+        (!('budgetMinor' in data) ||
+          (data.budgetMinor is int &&
+            data.budgetMinor > 0 &&
+            data.budgetMinor <= 1000000000000)) &&
         (data.stops.size() == 0 ||
           (isValidCityStop(data.stops[0]) &&
             isValidCityStop(data.stops[data.stops.size() - 1])));

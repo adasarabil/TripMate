@@ -22,7 +22,8 @@ class Trip {
     this.coverAsset,
     this.imageUrl,
     this.createdAt,
-  });
+    this.budgetMinor,
+  }) : assert(budgetMinor == null || budgetMinor > 0);
 
   final String id;
   final String title;
@@ -40,6 +41,10 @@ class Trip {
   final String? coverAsset;
   final String? imageUrl;
   final DateTime? createdAt;
+
+  /// Optional spending target for the whole trip, in minor units of
+  /// [currencyCode]. Null when the group has not set one.
+  final int? budgetMinor;
 
   /// Builds a trip from a Firestore document or JSON map. Entries of `stops`
   /// that are not maps are skipped. If only one of the two days is valid it
@@ -63,7 +68,13 @@ class Trip {
       coverAsset: parseOptionalString(map['coverAsset']),
       imageUrl: parseOptionalString(map['imageUrl']),
       createdAt: parseOptionalDateTime(map['createdAt']),
+      budgetMinor: _parseBudget(map['budgetMinor']),
     );
+  }
+
+  static int? _parseBudget(dynamic value) {
+    final budget = parseInt(value);
+    return budget > 0 ? budget : null;
   }
 
   factory Trip.fromJson(Map<String, dynamic> json) => Trip.fromMap(json);
@@ -89,6 +100,7 @@ class Trip {
     'imageUrl': imageUrl,
     'createdAt': createdAt == null ? null : formatDateTimeUtc(createdAt!),
     'stops': [for (final stop in stops) stop.toMap()],
+    'budgetMinor': ?budgetMinor,
   };
 
   Map<String, dynamic> toJson() => toMap();
@@ -106,6 +118,8 @@ class Trip {
     String? coverAsset,
     String? imageUrl,
     DateTime? createdAt,
+    int? budgetMinor,
+    bool clearBudget = false,
   }) {
     return Trip(
       id: id ?? this.id,
@@ -122,6 +136,7 @@ class Trip {
       coverAsset: coverAsset ?? this.coverAsset,
       imageUrl: imageUrl ?? this.imageUrl,
       createdAt: createdAt ?? this.createdAt,
+      budgetMinor: clearBudget ? null : budgetMinor ?? this.budgetMinor,
     );
   }
 
@@ -140,7 +155,8 @@ class Trip {
           listEquals(other.stops, stops) &&
           other.coverAsset == coverAsset &&
           other.imageUrl == imageUrl &&
-          other.createdAt == createdAt;
+          other.createdAt == createdAt &&
+          other.budgetMinor == budgetMinor;
 
   @override
   int get hashCode => Object.hash(
@@ -156,5 +172,6 @@ class Trip {
     coverAsset,
     imageUrl,
     createdAt,
+    budgetMinor,
   );
 }

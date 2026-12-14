@@ -11,6 +11,7 @@ import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
 import '../trips/trip_format.dart';
 import 'expenses_common.dart';
+import 'trip_budget.dart';
 
 /// 12 · Trip Detail – Expenses tab body.
 class ExpensesTab extends StatefulWidget {
@@ -107,6 +108,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
     final expenses = store.expensesFor(tripId);
     _ensureUsers(expenses);
     final currency = trip.currencyCode;
+    final spent = store.totalSpentMinor(tripId);
 
     return Scaffold(
       body: ListView(
@@ -119,7 +121,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
         ),
         children: [
           _SummaryCard(
-            total: ExpenseFormat.money(store.totalSpentMinor(tripId), currency),
+            total: ExpenseFormat.money(spent, currency),
             balance: ExpenseFormat.signedMoney(
               store.balanceOf(tripId, userId),
               currency,
@@ -130,6 +132,8 @@ class _ExpensesTabState extends State<ExpensesTab> {
               arguments: tripId,
             ),
           ),
+          const SizedBox(height: AppSpacing.sm),
+          TripBudgetCard(trip: trip, spentMinor: spent),
           const SizedBox(height: AppSpacing.lg),
           const ExpenseSectionLabel('EXPENSES'),
           const SizedBox(height: AppSpacing.sm),
