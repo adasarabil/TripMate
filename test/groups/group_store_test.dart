@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripmate/data/group_store.dart';
 import 'package:tripmate/data/user_store.dart';
+import 'package:tripmate/models/group_activity.dart';
 import 'package:tripmate/services/service_exception.dart';
 
 import '../helpers/fake_group_service.dart';
@@ -210,5 +211,118 @@ void main() {
         ),
       ),
     );
+  });
+
+  group('activity feed', () {
+    const groupId = 'interrail-gang';
+
+    List<GroupActivityType> types() =>
+        store.activityOf(groupId).map((entry) => entry.type).toList();
+
+    test('loads the sample feed newest first', () async {
+      await bound();
+      store.watchActivity(groupId);
+      expect(store.isActivityLoading(groupId), isTrue);
+      await _settle();
+      expect(store.isActivityLoading(groupId), isFalse);
+      expect(types().last, GroupActivityType.created);
+      expect(types().where((t) => t == GroupActivityType.joined), hasLength(4));
+      store.stopWatchingActivity(groupId);
+    });
+
+    test('group actions add entries by the current user', () async {
+      await bound();
+      store.watchActivity(groupId);
+      await _settle();
+
+      await store.inviteByUsername(groupId, 'demoelif');
+      await _settle();
+      var latest = store.activityOf(groupId).first;
+      expect(latest.type, GroupActivityType.memberAdded);
+      expect(latest.actorId, 'ada');
+      expect(latest.targetUserId, 'demo-elif');
+
+      await store.removeMember(groupId, 'naz');
+      await _settle();
+      latest = store.activityOf(groupId).first;
+      expect(latest.type, GroupActivityType.memberRemoved);
+      expect(latest.targetUserId, 'naz');
+
+      await store.leaveGroup(groupId);
+      await _settle();
+      expect(types().first, GroupActivityType.left);
+      store.stopWatchingActivity(groupId);
+
+      final created = await store.createGroup(' Ski Trip ');
+      await _settle();
+      final createdEntry = service.activityOf(created).single;
+      expect(createdEntry.type, GroupActivityType.created);
+      expect(createdEntry.detail, 'Ski Trip');
+
+      await store.joinWithCode('TRP-7M2Q');
+      await _settle();
+      final joined = service.activityOf('cappadocia-crew').first;
+      expect(joined.type, GroupActivityType.joined);
+      expect(joined.actorId, 'ada');
+    });
+
+    test('a failed feed write does not undo the action', () async {
+      await bound();
+      service.activityError = const DataServiceException('offline');
+      expect(
+        await store.inviteByUsername(groupId, 'demoelif'),
+        InviteResult.added,
+      );
+      await _settle();
+      expect(store.byId(groupId)!.memberIds, contains('demo-elif'));
+      expect(
+        service.activityOf(groupId).map((entry) => entry.type),
+        isNot(contains(GroupActivityType.memberAdded)),
+      );
+    });
+
+    test('a load error is shown and retry loads the feed', () async {
+      await bound();
+      service.error = const DataServiceException('offline');
+      store.watchActivity(groupId);
+      await _settle();
+      expect(store.activityError(groupId), 'offline');
+      expect(store.isActivityLoading(groupId), isFalse);
+
+      service.error = null;
+      store.retryActivity(groupId);
+      await _settle();
+      expect(store.activityError(groupId), isNull);
+      expect(store.activityOf(groupId), isNotEmpty);
+      store.stopWatchingActivity(groupId);
+    });
+
+    test('the feed stays live until the last watcher stops', () async {
+      await bound();
+      store
+        ..watchActivity(groupId)
+        ..watchActivity(groupId);
+      await _settle();
+      store.stopWatchingActivity(groupId);
+      expect(store.activityOf(groupId), isNotEmpty);
+
+      store.stopWatchingActivity(groupId);
+      expect(store.activityOf(groupId), isEmpty);
+
+      store.watchActivity(groupId);
+      await _settle();
+      store.clear();
+      expect(store.activityOf(groupId), isEmpty);
+    });
+
+    test('names of everyone in the feed are loaded', () async {
+      final users = UserStore(FakeUserService.seeded());
+      await bound(userStore: users);
+      store.watchActivity(groupId);
+      await _settle();
+      await _settle();
+      expect(users.firstNameOf('naz'), 'Naz');
+      store.stopWatchingActivity(groupId);
+    });
   });
 }
