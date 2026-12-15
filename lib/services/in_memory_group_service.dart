@@ -138,6 +138,8 @@ class InMemoryGroupService implements GroupService {
   Future<String> createGroup({
     required String name,
     required String ownerId,
+    String? emoji,
+    int? colorIndex,
   }) async {
     beforeWrite();
     final id = 'group-${_nextGroupNumber++}';
@@ -148,11 +150,46 @@ class InMemoryGroupService implements GroupService {
       ownerId: ownerId,
       memberIds: List.unmodifiable([ownerId]),
       createdAt: DateTime.now(),
+      emoji: emoji,
+      colorIndex: colorIndex,
     );
     _groups[id] = group;
     _inviteCodes[group.inviteCode] = id;
     _changed();
     return id;
+  }
+
+  @override
+  Future<void> updateGroupDetails(
+    String groupId, {
+    required String name,
+    String? emoji,
+    int? colorIndex,
+  }) async {
+    beforeWrite();
+    final group = _require(groupId);
+    _groups[groupId] = group.copyWith(
+      name: name,
+      emoji: emoji,
+      clearEmoji: emoji == null,
+      colorIndex: colorIndex,
+      clearColorIndex: colorIndex == null,
+    );
+    _changed();
+  }
+
+  @override
+  Future<void> transferOwnership(String groupId, String newOwnerId) async {
+    beforeWrite();
+    final group = _require(groupId);
+    if (!group.memberIds.contains(newOwnerId)) {
+      throw const DataServiceException(
+        'The new owner must be a member of the group.',
+        code: 'failed-precondition',
+      );
+    }
+    _groups[groupId] = group.copyWith(ownerId: newOwnerId);
+    _changed();
   }
 
   @override

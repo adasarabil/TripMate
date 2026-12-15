@@ -23,7 +23,12 @@ class Group {
     this.hiddenByUserIds = const [],
     this.tripIds = const [],
     this.createdAt,
+    this.emoji,
+    this.colorIndex,
   });
+
+  /// Number of colors a group can pick from; [colorIndex] is below this.
+  static const colorCount = 8;
 
   final String id;
   final String name;
@@ -33,6 +38,12 @@ class Group {
   final List<String> hiddenByUserIds;
   final List<String> tripIds;
   final DateTime? createdAt;
+
+  /// Emoji shown on the group's avatar, or null to show its initial.
+  final String? emoji;
+
+  /// Avatar color from the app's group palette, or null for the default.
+  final int? colorIndex;
 
   /// Whether [userId] is a member who has not left the group.
   bool isVisibleTo(String userId) =>
@@ -56,7 +67,19 @@ class Group {
       ),
       tripIds: List.unmodifiable(parseStringList(map['tripIds'])),
       createdAt: parseOptionalDateTime(map['createdAt']),
+      emoji: parseOptionalString(map['emoji']),
+      colorIndex: _parseColorIndex(map['colorIndex']),
     );
+  }
+
+  static int? _parseColorIndex(dynamic value) {
+    final index = switch (value) {
+      int() => value,
+      double() when value == value.roundToDouble() => value.toInt(),
+      String() => int.tryParse(value.trim()),
+      _ => null,
+    };
+    return index != null && index >= 0 && index < colorCount ? index : null;
   }
 
   factory Group.fromJson(Map<String, dynamic> json) => Group.fromMap(json);
@@ -71,6 +94,10 @@ class Group {
       'hiddenByUserIds': hiddenByUserIds,
       'tripIds': tripIds,
       'createdAt': createdAt != null ? formatDateTimeUtc(createdAt!) : null,
+      // Left out when unset, so groups without a look stay valid for
+      // readers that do not know these fields.
+      if (emoji != null) 'emoji': emoji,
+      if (colorIndex != null) 'colorIndex': colorIndex,
     };
   }
 
@@ -86,6 +113,10 @@ class Group {
     List<String>? tripIds,
     DateTime? createdAt,
     bool clearCreatedAt = false,
+    String? emoji,
+    bool clearEmoji = false,
+    int? colorIndex,
+    bool clearColorIndex = false,
   }) {
     return Group(
       id: id ?? this.id,
@@ -100,6 +131,8 @@ class Group {
           : List.unmodifiable(hiddenByUserIds),
       tripIds: tripIds == null ? this.tripIds : List.unmodifiable(tripIds),
       createdAt: clearCreatedAt ? null : (createdAt ?? this.createdAt),
+      emoji: clearEmoji ? null : (emoji ?? this.emoji),
+      colorIndex: clearColorIndex ? null : (colorIndex ?? this.colorIndex),
     );
   }
 
@@ -114,7 +147,9 @@ class Group {
             listEquals(memberIds, other.memberIds) &&
             listEquals(hiddenByUserIds, other.hiddenByUserIds) &&
             listEquals(tripIds, other.tripIds) &&
-            createdAt == other.createdAt;
+            createdAt == other.createdAt &&
+            emoji == other.emoji &&
+            colorIndex == other.colorIndex;
   }
 
   @override
@@ -127,5 +162,7 @@ class Group {
     Object.hashAll(hiddenByUserIds),
     Object.hashAll(tripIds),
     createdAt,
+    emoji,
+    colorIndex,
   );
 }
