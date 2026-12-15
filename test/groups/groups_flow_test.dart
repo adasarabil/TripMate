@@ -291,6 +291,131 @@ void main() {
     expect(find.text('You added Elif'), findsOneWidget);
   });
 
+  testWidgets('Create Group saves the picked emoji and color', (tester) async {
+    await _openGroups(tester);
+    await _tap(tester, find.byTooltip('Create Group'));
+    await tester.enterText(find.byType(TextFormField), 'Ski Trip');
+    await _tap(tester, find.byTooltip('Emoji 🏔️'));
+    await _tap(tester, find.byTooltip('Color 2'));
+    // The preview shows the choice before saving.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('group-style-preview')),
+        matching: find.text('🏔️'),
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, _filled('Create Group'));
+
+    final group = _ctx(tester).read<GroupStore>().visibleGroups.last;
+    expect(group.emoji, '🏔️');
+    expect(group.colorIndex, 1);
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('🏔️')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the owner edits the group and hands it over', (tester) async {
+    await _openGroups(tester);
+    await _tap(tester, find.text('Interrail Gang'));
+    await _tap(tester, find.byTooltip('Group options'));
+    expect(find.text('Edit group'), findsOneWidget);
+    expect(find.text('Transfer ownership'), findsOneWidget);
+    expect(find.text('Delete group'), findsOneWidget);
+
+    await _tap(tester, find.text('Edit group'));
+    expect(find.text('Edit Group'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Group name'),
+      'Interrail 2027',
+    );
+    await _tap(tester, find.byTooltip('Emoji 🚆'));
+    await _tap(tester, _filled('Save'));
+    expect(find.text('Group updated.'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Interrail 2027'), findsOneWidget);
+    await _scrollTo(
+      tester,
+      find.text('You renamed the group to “Interrail 2027”'),
+    );
+
+    await _tap(tester, find.byTooltip('Group options'));
+    await _tap(tester, find.text('Transfer ownership'));
+    expect(find.text('Choose the new owner'), findsOneWidget);
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byType(SimpleDialog),
+        matching: find.text('Naz Zağlı'),
+      ),
+    );
+    expect(find.text('Make Naz Zağlı the owner?'), findsOneWidget);
+    await _tap(tester, _filled('Make owner'));
+    expect(
+      find.text('Naz Zağlı is now the owner of Interrail 2027.'),
+      findsOneWidget,
+    );
+    expect(
+      _ctx(tester).read<GroupStore>().byId('interrail-gang')!.ownerId,
+      'naz',
+    );
+
+    // Ada is a regular member now: only Leave is left in the menu.
+    await _tap(tester, find.byTooltip('Group options'));
+    expect(find.text('Edit group'), findsNothing);
+    expect(find.text('Delete group'), findsNothing);
+    expect(find.text('Leave group'), findsOneWidget);
+  });
+
+  testWidgets('deleting needs no trips left and the typed group name', (
+    tester,
+  ) async {
+    await _openGroups(tester);
+    await _tap(tester, find.text('Interrail Gang'));
+    await _tap(tester, find.byTooltip('Group options'));
+    await _tap(tester, find.text('Delete group'));
+    expect(find.text('Remove the trips first'), findsOneWidget);
+    await _tap(tester, _filled('OK'));
+
+    await _tap(tester, find.byTooltip('Remove Interrail Summer'));
+    await _tap(tester, _filled('Confirm'));
+    await _tap(tester, find.byTooltip('Group options'));
+    await _tap(tester, find.text('Delete group'));
+    expect(find.text('Delete group?'), findsOneWidget);
+
+    final delete = find.widgetWithText(FilledButton, 'Delete');
+    expect(tester.widget<FilledButton>(delete).onPressed, isNull);
+    await tester.enterText(
+      find.byKey(const Key('delete-group-name')),
+      'interrail',
+    );
+    await tester.pump();
+    expect(tester.widget<FilledButton>(delete).onPressed, isNull);
+    await tester.enterText(
+      find.byKey(const Key('delete-group-name')),
+      'Interrail Gang',
+    );
+    await tester.pump();
+    await _tap(tester, delete);
+
+    expect(find.text('My Groups'), findsOneWidget);
+    expect(find.text('Deleted Interrail Gang.'), findsOneWidget);
+    expect(find.text('Interrail Gang'), findsNothing);
+    expect(_ctx(tester).read<GroupStore>().byId('interrail-gang'), isNull);
+  });
+
+  testWidgets('members who do not own a group only see Leave', (tester) async {
+    await _openGroups(tester);
+    await _ctx(tester).read<GroupStore>().joinWithCode('TRP-7M2Q');
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Cappadocia Crew'));
+    await _tap(tester, find.byTooltip('Group options'));
+    expect(find.text('Edit group'), findsNothing);
+    expect(find.text('Transfer ownership'), findsNothing);
+    expect(find.text('Delete group'), findsNothing);
+    expect(find.text('Leave group'), findsOneWidget);
+  });
+
   testWidgets('unknown or left group IDs show a safe state', (tester) async {
     await _openGroups(tester);
     final context = _ctx(tester);

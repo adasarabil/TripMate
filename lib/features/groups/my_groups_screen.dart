@@ -166,7 +166,7 @@ class _GroupCard extends StatelessWidget {
                   padding: const EdgeInsets.all(AppSpacing.md),
                   child: Row(
                     children: [
-                      InitialThumb(group.name),
+                      GroupAvatar.of(group),
                       const SizedBox(width: AppSpacing.md),
                       Expanded(
                         child: Column(
@@ -205,9 +205,13 @@ class _GroupCard extends StatelessWidget {
   }
 }
 
-/// Create Group bottom sheet. Pops with the new group ID when saved.
+/// Create Group bottom sheet, also used by the owner to edit a [group]'s
+/// name, emoji and color. Pops with the group ID when saved.
 class CreateGroupSheet extends StatefulWidget {
-  const CreateGroupSheet({super.key});
+  const CreateGroupSheet({super.key, this.group});
+
+  /// The group to edit, or null to create a new one.
+  final Group? group;
 
   @override
   State<CreateGroupSheet> createState() => _CreateGroupSheetState();
@@ -215,8 +219,12 @@ class CreateGroupSheet extends StatefulWidget {
 
 class _CreateGroupSheetState extends State<CreateGroupSheet> {
   final _formKey = GlobalKey<FormState>();
-  final _name = TextEditingController();
+  late final _name = TextEditingController(text: widget.group?.name);
+  late String? _emoji = widget.group?.emoji;
+  late int? _colorIndex = widget.group?.colorIndex;
   var _saving = false;
+
+  bool get _editing => widget.group != null;
 
   @override
   void dispose() {
@@ -229,20 +237,48 @@ class _CreateGroupSheetState extends State<CreateGroupSheet> {
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     final colorScheme = Theme.of(context).colorScheme;
+    final store = context.read<GroupStore>();
     try {
-      final id = await context.read<GroupStore>().createGroup(_name.text);
-      showAppSnackBarOn(
-        messenger,
-        'Group created.',
-        colorScheme: colorScheme,
-      );
+      final String id;
+      if (_editing) {
+        id = widget.group!.id;
+        final changed = await store.updateGroupDetails(
+          id,
+          name: _name.text,
+          emoji: _emoji,
+          colorIndex: _colorIndex,
+        );
+        if (changed) {
+          showAppSnackBarOn(
+            messenger,
+            'Group updated.',
+            colorScheme: colorScheme,
+          );
+        }
+      } else {
+        id = await store.createGroup(
+          _name.text,
+          emoji: _emoji,
+          colorIndex: _colorIndex,
+        );
+        showAppSnackBarOn(
+          messenger,
+          'Group created.',
+          colorScheme: colorScheme,
+        );
+      }
       if (mounted) Navigator.pop(context, id);
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
       showAppSnackBarOn(
         messenger,
-        groupErrorMessage(error, 'Could not create the group.'),
+        groupErrorMessage(
+          error,
+          _editing
+              ? 'Could not update the group.'
+              : 'Could not create the group.',
+        ),
         isError: true,
         colorScheme: colorScheme,
       );
@@ -252,6 +288,7 @@ class _CreateGroupSheetState extends State<CreateGroupSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final actionLabel = _editing ? 'Save' : 'Create Group';
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.page,
@@ -265,25 +302,57 @@ class _CreateGroupSheetState extends State<CreateGroupSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Create Group', style: theme.textTheme.titleLarge),
+            Text(
+              _editing ? 'Edit Group' : 'Create Group',
+              style: theme.textTheme.titleLarge,
+            ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'You will be the owner. An invite code is created for you.',
+              _editing
+                  ? 'Only the owner can change the name and look.'
+                  : 'You will be the owner. An invite code is created for you.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            TextFormField(
-              controller: _name,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _name,
+                  builder: (_, value, _) => GroupAvatar(
+                    key: const Key('group-style-preview'),
+                    name: value.text,
+                    emoji: _emoji,
+                    colorIndex: _colorIndex,
+                    size: 56,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: TextFormField(
+                    controller: _name,
+                    enabled: !_saving,
+                    autofocus: !_editing,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.done,
+                    decoration: const InputDecoration(labelText: 'Group name'),
+                    validator: (value) => (value ?? '').trim().isEmpty
+                        ? 'Enter a group name'
+                        : null,
+                    onFieldSubmitted: (_) => _save(),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            GroupStylePicker(
+              emoji: _emoji,
+              colorIndex: _colorIndex,
               enabled: !_saving,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(labelText: 'Group name'),
-              validator: (value) =>
-                  (value ?? '').trim().isEmpty ? 'Enter a group name' : null,
-              onFieldSubmitted: (_) => _save(),
+              onEmojiChanged: (value) => setState(() => _emoji = value),
+              onColorChanged: (value) => setState(() => _colorIndex = value),
             ),
             const SizedBox(height: AppSpacing.lg),
             FilledButton(
@@ -300,10 +369,10 @@ class _CreateGroupSheetState extends State<CreateGroupSheet> {
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
-                        const Text('Creating...'),
+                        Text(_editing ? 'Saving...' : 'Creating...'),
                       ],
                     )
-                  : const Text('Create Group'),
+                  : Text(actionLabel),
             ),
           ],
         ),

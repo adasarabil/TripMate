@@ -15,6 +15,7 @@ import '../../ui/async_state_view.dart';
 import '../trips/trip_format.dart';
 import 'group_activity_view.dart';
 import 'groups_common.dart';
+import 'my_groups_screen.dart' show CreateGroupSheet;
 
 /// 19 · Group Detail & Invite.
 class GroupDetailScreen extends StatefulWidget {
@@ -248,6 +249,146 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     if (navigator.mounted) navigator.pop();
   });
 
+  Future<void> _edit(Group group) => _guard(() async {
+    await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => CreateGroupSheet(group: group),
+    );
+  });
+
+  Future<void> _transferOwnership(Group group) => _guard(() async {
+    final users = context.read<UserStore>();
+    final candidates = [
+      for (final id in group.memberIds)
+        if (id != group.ownerId && group.isVisibleTo(id)) id,
+    ];
+    String nameOf(String id) =>
+        users.byId(id)?.displayName ?? users.firstNameOf(id);
+
+    if (candidates.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('No one to transfer to'),
+          content: const Text(
+            'Invite someone first. Only current members can become the owner.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final newOwnerId = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Choose the new owner'),
+        children: [
+          for (final id in candidates)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                child: Text(nameOf(id)),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (newOwnerId == null || !mounted) return;
+    final name = nameOf(newOwnerId);
+    final confirmed = await confirmAction(
+      context,
+      title: 'Make $name the owner?',
+      message:
+          'You stay a member, but only $name will be able to edit, delete '
+          'or remove members from ${group.name}.',
+      confirmLabel: 'Make owner',
+    );
+    if (!confirmed || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    try {
+      final moved = await context.read<GroupStore>().transferOwnership(
+        group.id,
+        newOwnerId,
+      );
+      if (moved) {
+        showAppSnackBarOn(
+          messenger,
+          '$name is now the owner of ${group.name}.',
+          colorScheme: colorScheme,
+        );
+      }
+    } catch (error) {
+      showAppSnackBarOn(
+        messenger,
+        groupErrorMessage(error, 'Could not change the owner.'),
+        isError: true,
+        colorScheme: colorScheme,
+      );
+    }
+  });
+
+  Future<void> _delete(Group group, int tripCount) => _guard(() async {
+    if (tripCount > 0) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Remove the trips first'),
+          content: Text(
+            '${group.name} still has ${tripLabel(tripCount)}. Remove '
+            '${tripCount == 1 ? 'it' : 'them'} from the list below before '
+            'deleting the group.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _DeleteGroupDialog(groupName: group.name),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    try {
+      final deleted = await context.read<GroupStore>().deleteGroup(group.id);
+      if (!deleted) return;
+    } catch (error) {
+      showAppSnackBarOn(
+        messenger,
+        groupErrorMessage(error, 'Could not delete the group.'),
+        isError: true,
+        colorScheme: colorScheme,
+      );
+      return;
+    }
+    showAppSnackBarOn(
+      messenger,
+      'Deleted ${group.name}.',
+      colorScheme: colorScheme,
+    );
+    if (navigator.mounted) navigator.pop();
+  });
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<GroupStore>();
@@ -286,14 +427,39 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Row(
+          children: [
+            GroupAvatar.of(group, size: 32),
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(
+              child: Text(
+                group.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Group options',
             icon: const Icon(Icons.more_vert),
-            onSelected: (_) => _leave(group),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'leave', child: Text('Leave group')),
+            onSelected: (value) => switch (value) {
+              'edit' => _edit(group),
+              'owner' => _transferOwnership(group),
+              'delete' => _delete(group, trips.length),
+              _ => _leave(group),
+            },
+            itemBuilder: (_) => [
+              if (isOwner) ...const [
+                PopupMenuItem(value: 'edit', child: Text('Edit group')),
+                PopupMenuItem(
+                  value: 'owner',
+                  child: Text('Transfer ownership'),
+                ),
+                PopupMenuItem(value: 'delete', child: Text('Delete group')),
+              ],
+              const PopupMenuItem(value: 'leave', child: Text('Leave group')),
             ],
           ),
         ],
@@ -542,6 +708,70 @@ class _MemberRow extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Asks the owner to type the group name before deleting it.
+class _DeleteGroupDialog extends StatefulWidget {
+  const _DeleteGroupDialog({required this.groupName});
+
+  final String groupName;
+
+  @override
+  State<_DeleteGroupDialog> createState() => _DeleteGroupDialogState();
+}
+
+class _DeleteGroupDialogState extends State<_DeleteGroupDialog> {
+  final _typed = TextEditingController();
+
+  bool get _matches => _typed.text.trim() == widget.groupName.trim();
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Delete group?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'This deletes “${widget.groupName}”, its invite code and its '
+            'activity for every member. It cannot be undone.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            key: const Key('delete-group-name'),
+            controller: _typed,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Type the group name',
+              hintText: widget.groupName,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.error,
+            foregroundColor: Theme.of(context).colorScheme.onError,
+          ),
+          onPressed: _matches ? () => Navigator.pop(context, true) : null,
+          child: const Text('Delete'),
+        ),
+      ],
     );
   }
 }
