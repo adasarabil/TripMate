@@ -46,6 +46,15 @@ Future<void> _openGroups(
   await _tap(tester, find.text('Groups'));
 }
 
+Future<void> _scrollTo(WidgetTester tester, Finder target) async {
+  await tester.dragUntilVisible(
+    target,
+    find.byType(ListView).last,
+    const Offset(0, -200),
+  );
+  await tester.pumpAndSettle();
+}
+
 BuildContext _ctx(WidgetTester tester) =>
     tester.element(find.byType(Scaffold).last);
 
@@ -253,6 +262,33 @@ void main() {
     await _tap(tester, _filled('Leave'));
     expect(find.text('My Groups'), findsOneWidget);
     expect(find.text('Interrail Gang'), findsNothing);
+  });
+
+  testWidgets('Group Detail shows the activity feed and the full list', (
+    tester,
+  ) async {
+    await _openGroups(tester);
+    await _tap(tester, find.text('Interrail Gang'));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Username'),
+      'demoelif',
+    );
+    await _tap(tester, find.widgetWithText(FilledButton, 'Invite'));
+
+    await _scrollTo(tester, find.text('ACTIVITY'));
+    await _scrollTo(tester, find.text('Naz joined the group'));
+    expect(find.text('You added Elif'), findsOneWidget);
+    expect(find.text('just now'), findsOneWidget);
+    // Only the five newest entries are shown here.
+    expect(find.text('You created the group'), findsNothing);
+
+    await _tap(tester, find.widgetWithText(TextButton, 'See all'));
+    expect(find.text('Interrail Gang · Activity'), findsOneWidget);
+    expect(find.text('You created the group'), findsOneWidget);
+    expect(find.text('You added Elif'), findsOneWidget);
+
+    await _tap(tester, find.byType(BackButton));
+    expect(find.text('You added Elif'), findsOneWidget);
   });
 
   testWidgets('unknown or left group IDs show a safe state', (tester) async {

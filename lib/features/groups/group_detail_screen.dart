@@ -13,6 +13,7 @@ import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
 import '../trips/trip_format.dart';
+import 'group_activity_view.dart';
 import 'groups_common.dart';
 
 /// 19 · Group Detail & Invite.
@@ -31,9 +32,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   String? _inviteError;
   var _busy = false;
   var _inviting = false;
+  late final GroupStore _groupStore;
+
+  @override
+  void initState() {
+    super.initState();
+    _groupStore = context.read<GroupStore>()..watchActivity(widget.groupId);
+  }
 
   @override
   void dispose() {
+    _groupStore.stopWatchingActivity(widget.groupId);
     _username.dispose();
     super.dispose();
   }
@@ -456,6 +465,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: AppSpacing.xl),
+            GroupActivitySection(groupId: group.id),
           ],
         ),
       ),

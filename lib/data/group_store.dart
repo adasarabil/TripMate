@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart';
 
 import '../models/app_user.dart';
 import '../models/group.dart' show Group, InviteResult, JoinResult;
+import '../models/group_activity.dart';
 import '../services/group_service.dart';
 import '../services/in_memory_group_service.dart';
 import '../services/in_memory_user_service.dart';
 import '../services/service_exception.dart';
-import '../services/user_service.dart' show UserService, normalizeUsernameLookup;
+import '../services/user_service.dart'
+    show UserService, normalizeUsernameLookup;
 import 'user_store.dart';
 
 export '../models/group.dart' show InviteResult, JoinResult;
@@ -48,6 +50,12 @@ class GroupStore extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
 
+  final Map<String, StreamSubscription<List<GroupActivity>>> _activitySubs = {};
+  final Map<String, int> _activityWatchers = {};
+  final Map<String, List<GroupActivity>> _activity = {};
+  final Set<String> _activityLoading = {};
+  final Map<String, String> _activityErrors = {};
+
   /// ID of the user whose groups are listed, or null before [bindUser].
   String? get currentUserId => _userId;
   bool get isLoading => _isLoading;
@@ -68,6 +76,15 @@ class GroupStore extends ChangeNotifier {
 
   bool isVisible(String id) => visibleGroups.any((group) => group.id == id);
 
+  /// Activity feed of [groupId], newest first. Empty until
+  /// [watchActivity] has loaded it.
+  List<GroupActivity> activityOf(String groupId) =>
+      _activity[groupId] ?? const [];
+
+  bool isActivityLoading(String groupId) => _activityLoading.contains(groupId);
+
+  String? activityError(String groupId) => _activityErrors[groupId];
+
   /// Upper-cases and trims a typed invite code.
   static String normalizeCode(String raw) => raw.trim().toUpperCase();
 
@@ -80,6 +97,7 @@ class GroupStore extends ChangeNotifier {
     if (uid == _userId) return;
     _subscription?.cancel();
     _subscription = null;
+    _stopAllActivity();
     _userId = uid;
     _groups = const [];
     _errorMessage = null;
@@ -123,6 +141,107 @@ class GroupStore extends ChangeNotifier {
         );
   }
 
+  /// Starts listening to the activity feed of [groupId]. Every call must be
+  /// matched by [stopWatchingActivity]; the feed stays live while at least
+  /// one screen watches it.
+  void watchActivity(String groupId) {
+    if (_userId == null) return;
+    final watchers = _activityWatchers[groupId] ?? 0;
+    _activityWatchers[groupId] = watchers + 1;
+    if (watchers == 0) _listenActivity(groupId);
+  }
+
+  /// Stops one [watchActivity] call. Does not notify listeners, so it is
+  /// safe to call from a widget's `dispose`.
+  void stopWatchingActivity(String groupId) {
+    final watchers = _activityWatchers[groupId];
+    if (watchers == null) return;
+    if (watchers > 1) {
+      _activityWatchers[groupId] = watchers - 1;
+      return;
+    }
+    _activityWatchers.remove(groupId);
+    _activitySubs.remove(groupId)?.cancel();
+    _activity.remove(groupId);
+    _activityLoading.remove(groupId);
+    _activityErrors.remove(groupId);
+  }
+
+  /// Listens to the feed again after a load error.
+  void retryActivity(String groupId) {
+    if (!_activityWatchers.containsKey(groupId)) return;
+    _listenActivity(groupId);
+  }
+
+  void _listenActivity(String groupId) {
+    _activitySubs.remove(groupId)?.cancel();
+    _activityLoading.add(groupId);
+    _activityErrors.remove(groupId);
+    _activitySubs[groupId] = _service
+        .watchActivity(groupId)
+        .listen(
+          (entries) {
+            _activity[groupId] = List.unmodifiable(entries);
+            _activityLoading.remove(groupId);
+            _activityErrors.remove(groupId);
+            notifyListeners();
+            _userStore?.ensureLoaded({
+              for (final entry in entries) ...[
+                entry.actorId,
+                ?entry.targetUserId,
+              ],
+            });
+          },
+          onError: (Object error) {
+            _activityLoading.remove(groupId);
+            _activityErrors[groupId] = _messageFor(
+              error,
+              'Could not load the group activity.',
+            );
+            notifyListeners();
+          },
+        );
+  }
+
+  void _stopAllActivity() {
+    for (final subscription in _activitySubs.values) {
+      subscription.cancel();
+    }
+    _activitySubs.clear();
+    _activityWatchers.clear();
+    _activity.clear();
+    _activityLoading.clear();
+    _activityErrors.clear();
+  }
+
+  /// Adds an entry by the current user to the group's feed. The action it
+  /// describes has already succeeded, so a failed write is ignored rather
+  /// than shown as an error.
+  Future<void> _log(
+    String groupId,
+    GroupActivityType type, {
+    String? targetUserId,
+    String? detail,
+  }) async {
+    final uid = _userId;
+    if (uid == null) return;
+    try {
+      await _service.addActivity(
+        GroupActivity(
+          id: '',
+          groupId: groupId,
+          type: type,
+          actorId: uid,
+          targetUserId: targetUserId,
+          detail: detail,
+          createdAt: DateTime.now(),
+        ),
+      );
+    } catch (_) {
+      // Missing feed entries are acceptable; the group itself is correct.
+    }
+  }
+
   /// Creates a group owned by the current user and returns its ID.
   Future<String> createGroup(String name) async {
     final trimmed = name.trim();
@@ -134,6 +253,7 @@ class GroupStore extends ChangeNotifier {
       ownerId: _requireUser(),
     );
     await _refresh(id);
+    unawaited(_log(id, GroupActivityType.created, detail: trimmed));
     return id;
   }
 
@@ -142,6 +262,7 @@ class GroupStore extends ChangeNotifier {
     if (!isVisible(id)) return;
     await _service.leaveGroup(id, _requireUser());
     await _refresh(id);
+    unawaited(_log(id, GroupActivityType.left));
   }
 
   /// Joins the group with [rawCode]. Returns the result and the group ID.
@@ -155,6 +276,7 @@ class GroupStore extends ChangeNotifier {
     final group = await _service.joinGroupWithCode(code, uid);
     if (group == null) return (JoinResult.notFound, null);
     _put(group);
+    unawaited(_log(group.id, GroupActivityType.joined));
     return (JoinResult.joined, group.id);
   }
 
@@ -174,6 +296,9 @@ class GroupStore extends ChangeNotifier {
 
     await _service.addMember(groupId, user.id);
     await _refresh(groupId);
+    unawaited(
+      _log(groupId, GroupActivityType.memberAdded, targetUserId: user.id),
+    );
     return InviteResult.added;
   }
 
@@ -187,6 +312,9 @@ class GroupStore extends ChangeNotifier {
     }
     await _service.removeMember(groupId, userId);
     await _refresh(groupId);
+    unawaited(
+      _log(groupId, GroupActivityType.memberRemoved, targetUserId: userId),
+    );
     return true;
   }
 
@@ -237,6 +365,7 @@ class GroupStore extends ChangeNotifier {
   @override
   void dispose() {
     _subscription?.cancel();
+    _stopAllActivity();
     super.dispose();
   }
 }

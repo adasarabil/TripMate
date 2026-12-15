@@ -3,13 +3,15 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/group.dart';
+import '../models/group_activity.dart';
 import '../models/model_parsers.dart';
 import 'service_exception.dart';
 
 /// Reads and writes travel groups and their invite codes.
 ///
 /// Data lives in two collections:
-/// - `groups/{groupId}`: the [Group] document, including `tripIds`.
+/// - `groups/{groupId}`: the [Group] document, including `tripIds`, with an
+///   `activity` subcollection for the group's activity feed.
 /// - `invite_codes/{code}`: `{groupId, ownerId}`, so a user who is not a
 ///   member yet can resolve a code with a single document read.
 ///
@@ -51,6 +53,13 @@ abstract interface class GroupService {
 
   /// Deletes the group and its invite code.
   Future<void> deleteGroup(String groupId);
+
+  /// The newest [limit] activity entries of the group, newest first,
+  /// updated live.
+  Stream<List<GroupActivity>> watchActivity(String groupId, {int limit = 50});
+
+  /// Adds [activity] to its group's feed. An empty `id` gets a new one.
+  Future<void> addActivity(GroupActivity activity);
 }
 
 /// [GroupService] backed by Cloud Firestore.
@@ -76,6 +85,9 @@ class FirestoreGroupService implements GroupService {
 
   CollectionReference<Map<String, dynamic>> get _trips =>
       _db.collection('trips');
+
+  CollectionReference<Map<String, dynamic>> _activity(String groupId) =>
+      _groups.doc(groupId).collection('activity');
 
   @override
   Stream<List<Group>> watchGroupsForUser(String userId) => _groups
@@ -190,6 +202,43 @@ class FirestoreGroupService implements GroupService {
           batch.delete(_inviteCodes.doc(group.inviteCode));
         }
         await batch.commit();
+      });
+
+  @override
+  Stream<List<GroupActivity>> watchActivity(String groupId, {int limit = 50}) =>
+      _activity(groupId)
+          .orderBy('createdAt', descending: true)
+          .limit(limit)
+          .snapshots()
+          .map(
+            (snapshot) => [
+              for (final doc in snapshot.docs)
+                ?GroupActivity.tryFromMap(
+                  doc.data(),
+                  id: doc.id,
+                  groupId: groupId,
+                ),
+            ],
+          )
+          .handleError(
+            (Object error) => throw mapFirestoreException(
+              error,
+              fallback: 'Could not load the group activity.',
+            ),
+          );
+
+  @override
+  Future<void> addActivity(GroupActivity activity) =>
+      _guard('Could not save the group activity.', () async {
+        final collection = _activity(activity.groupId);
+        final ref = activity.id.isEmpty
+            ? collection.doc()
+            : collection.doc(activity.id);
+        // A Timestamp keeps the feed in order when sorted by Firestore.
+        await ref.set({
+          ...activity.copyWith(id: ref.id).toMap(),
+          'createdAt': Timestamp.fromDate(activity.createdAt),
+        });
       });
 
   /// Runs a Firestore call and turns its errors into a
