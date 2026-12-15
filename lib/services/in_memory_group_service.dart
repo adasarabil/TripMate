@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/demo_seed_data.dart';
 import '../models/group.dart';
+import '../models/group_activity.dart';
 import '../models/model_parsers.dart';
 import 'group_service.dart';
 import 'service_exception.dart';
@@ -19,6 +20,7 @@ class InMemoryGroupService implements GroupService {
   InMemoryGroupService({
     Iterable<Group> groups = const [],
     Map<String, Iterable<String>> tripMemberIds = const {},
+    Iterable<GroupActivity> activity = const [],
   }) {
     for (final group in groups) {
       _groups[group.id] = group;
@@ -27,6 +29,9 @@ class InMemoryGroupService implements GroupService {
     tripMemberIds.forEach((tripId, members) {
       this.tripMemberIds[tripId] = {...members};
     });
+    for (final entry in activity) {
+      _activity.putIfAbsent(entry.groupId, () => []).add(entry);
+    }
   }
 
   /// Starts with the sample groups and trips from [DemoSeedData].
@@ -34,6 +39,7 @@ class InMemoryGroupService implements GroupService {
     : this(
         groups: DemoSeedData.groups.map(Group.fromMap),
         tripMemberIds: seededTripMemberIds(),
+        activity: seededActivity(),
       );
 
   /// `memberIds` of the sample trips, keyed by trip ID.
@@ -42,7 +48,43 @@ class InMemoryGroupService implements GroupService {
       parseString(trip['id']): parseStringList(trip['memberIds']),
   };
 
+  /// Feed of the sample groups: the owner created each group and the other
+  /// members joined an hour apart.
+  static List<GroupActivity> seededActivity() {
+    final entries = <GroupActivity>[];
+    for (final raw in DemoSeedData.groups) {
+      final group = Group.fromMap(raw);
+      final start = group.createdAt ?? DateTime.utc(2026, 11, 1);
+      entries.add(
+        GroupActivity(
+          id: '${group.id}-created',
+          groupId: group.id,
+          type: GroupActivityType.created,
+          actorId: group.ownerId,
+          detail: group.name,
+          createdAt: start,
+        ),
+      );
+      var hour = 1;
+      for (final memberId in group.memberIds) {
+        if (memberId == group.ownerId) continue;
+        entries.add(
+          GroupActivity(
+            id: '${group.id}-joined-$memberId',
+            groupId: group.id,
+            type: GroupActivityType.joined,
+            actorId: memberId,
+            createdAt: start.add(Duration(hours: hour++)),
+          ),
+        );
+      }
+    }
+    return entries;
+  }
+
   final Map<String, Group> _groups = {};
+  final Map<String, List<GroupActivity>> _activity = {};
+  int _nextActivityNumber = 1;
   final Map<String, String> _inviteCodes = {};
   final _changes = StreamController<void>.broadcast();
   int _nextGroupNumber = 1;
@@ -168,7 +210,55 @@ class InMemoryGroupService implements GroupService {
     final group = _groups.remove(groupId);
     if (group == null) return;
     _inviteCodes.remove(group.inviteCode);
+    _activity.remove(groupId);
     _changed();
+  }
+
+  @override
+  Stream<List<GroupActivity>> watchActivity(String groupId, {int limit = 50}) {
+    late final StreamController<List<GroupActivity>> controller;
+    StreamSubscription<void>? changes;
+
+    void emit() {
+      try {
+        beforeRead();
+        controller.add(activityOf(groupId).take(limit).toList());
+      } catch (error) {
+        controller.addError(error);
+      }
+    }
+
+    controller = StreamController<List<GroupActivity>>(
+      onListen: () {
+        emit();
+        changes = _changes.stream.listen((_) => emit());
+      },
+      onCancel: () => changes?.cancel(),
+    );
+    return controller.stream;
+  }
+
+  @override
+  Future<void> addActivity(GroupActivity activity) async {
+    beforeActivityWrite();
+    final entry = activity.id.isEmpty
+        ? activity.copyWith(id: 'activity-${_nextActivityNumber++}')
+        : activity;
+    _activity.putIfAbsent(entry.groupId, () => []).add(entry);
+    _changed();
+  }
+
+  /// Activity of [groupId], newest first, for the feed and assertions.
+  List<GroupActivity> activityOf(String groupId) {
+    final entries = _activity[groupId] ?? const <GroupActivity>[];
+    // Later additions win ties, so entries written in the same instant keep
+    // their order.
+    final order = [for (var i = entries.length - 1; i >= 0; i--) i]
+      ..sort((a, b) {
+        final byTime = entries[b].createdAt.compareTo(entries[a].createdAt);
+        return byTime != 0 ? byTime : b.compareTo(a);
+      });
+    return List.unmodifiable([for (final i in order) entries[i]]);
   }
 
   /// Called before every read; tests override it to fail on purpose.
@@ -178,6 +268,11 @@ class InMemoryGroupService implements GroupService {
   /// Called before every write; tests override it to count or fail.
   @protected
   void beforeWrite() {}
+
+  /// Called before an activity entry is added; tests override it to fail
+  /// only the feed.
+  @protected
+  void beforeActivityWrite() {}
 
   /// Closes the change stream; call from `tearDown` when watching groups.
   Future<void> dispose() => _changes.close();
