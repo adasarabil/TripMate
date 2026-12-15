@@ -325,4 +325,139 @@ void main() {
       store.stopWatchingActivity(groupId);
     });
   });
+
+  group('owner tools', () {
+    const groupId = 'interrail-gang';
+
+    test('the owner renames a group and sets its look', () async {
+      await bound();
+      expect(store.isOwnerOf(groupId), isTrue);
+      expect(
+        await store.updateGroupDetails(
+          groupId,
+          name: ' Interrail 2027 ',
+          emoji: '🚆',
+          colorIndex: 3,
+        ),
+        isTrue,
+      );
+      final group = store.byId(groupId)!;
+      expect(group.name, 'Interrail 2027');
+      expect(group.emoji, '🚆');
+      expect(group.colorIndex, 3);
+      await _settle();
+      final latest = service.activityOf(groupId).first;
+      expect(latest.type, GroupActivityType.renamed);
+      expect(latest.detail, 'Interrail 2027');
+
+      // Clearing the look is a change; the same values again are not.
+      expect(
+        await store.updateGroupDetails(groupId, name: 'Interrail 2027'),
+        isTrue,
+      );
+      expect(store.byId(groupId)!.emoji, isNull);
+      expect(store.byId(groupId)!.colorIndex, isNull);
+      expect(
+        await store.updateGroupDetails(groupId, name: 'Interrail 2027'),
+        isFalse,
+      );
+      // Only the look changed, so no new rename entry was added.
+      await _settle();
+      expect(
+        service
+            .activityOf(groupId)
+            .where((e) => e.type == GroupActivityType.renamed),
+        hasLength(1),
+      );
+    });
+
+    test('details are checked before anything is written', () async {
+      await bound();
+      final writes = service.writeCount;
+      await expectLater(
+        store.updateGroupDetails(groupId, name: '  '),
+        throwsArgumentError,
+      );
+      await expectLater(
+        store.updateGroupDetails(groupId, name: 'X', colorIndex: 8),
+        throwsRangeError,
+      );
+      await expectLater(
+        store.createGroup('Ski', colorIndex: -1),
+        throwsRangeError,
+      );
+      expect(service.writeCount, writes);
+
+      final id = await store.createGroup('Ski', emoji: ' 🏔️ ', colorIndex: 0);
+      expect(store.byId(id)!.emoji, '🏔️');
+      expect(store.byId(id)!.colorIndex, 0);
+    });
+
+    test('ownership moves to a current member only', () async {
+      await bound();
+      expect(await store.transferOwnership(groupId, 'ada'), isFalse);
+      expect(await store.transferOwnership(groupId, 'nobody'), isFalse);
+
+      expect(await store.transferOwnership(groupId, 'naz'), isTrue);
+      expect(store.byId(groupId)!.ownerId, 'naz');
+      expect(store.isOwnerOf(groupId), isFalse);
+      await _settle();
+      final latest = service.activityOf(groupId).first;
+      expect(latest.type, GroupActivityType.ownerChanged);
+      expect(latest.targetUserId, 'naz');
+
+      // Ada is no longer the owner: she can be removed but cannot act.
+      expect(await store.transferOwnership(groupId, 'ata'), isFalse);
+      expect(
+        await store.updateGroupDetails(groupId, name: 'Mine now'),
+        isFalse,
+      );
+      expect(await store.deleteGroup(groupId), isFalse);
+      expect(service.groups[groupId]!.name, 'Interrail Gang');
+    });
+
+    test('a member who left cannot become the owner', () async {
+      await bound();
+      final id = await store.createGroup('Ski');
+      final code = store.byId(id)!.inviteCode;
+      await service.joinGroupWithCode(code, 'naz');
+      await service.leaveGroup(id, 'naz');
+      await _settle();
+      expect(await store.transferOwnership(id, 'naz'), isFalse);
+    });
+
+    test('the owner deletes a group with its code and feed', () async {
+      await bound();
+      store.watchActivity(groupId);
+      await _settle();
+      expect(await store.deleteGroup(groupId), isTrue);
+      expect(store.byId(groupId), isNull);
+      expect(store.activityOf(groupId), isEmpty);
+      expect(service.groups.containsKey(groupId), isFalse);
+      expect(service.inviteCodes.containsKey('TRP-4K9X'), isFalse);
+      expect(service.activityOf(groupId), isEmpty);
+      expect(await store.joinWithCode('TRP-4K9X'), (JoinResult.notFound, null));
+      store.stopWatchingActivity(groupId);
+    });
+
+    test('failed owner actions reach the caller', () async {
+      await bound();
+      service.error = const DataServiceException('offline');
+      await expectLater(
+        store.updateGroupDetails(groupId, name: 'New'),
+        throwsA(isA<DataServiceException>()),
+      );
+      await expectLater(
+        store.transferOwnership(groupId, 'naz'),
+        throwsA(isA<DataServiceException>()),
+      );
+      await expectLater(
+        store.deleteGroup(groupId),
+        throwsA(isA<DataServiceException>()),
+      );
+      service.error = null;
+      expect(store.byId(groupId)!.name, 'Interrail Gang');
+      expect(store.byId(groupId)!.ownerId, 'ada');
+    });
+  });
 }

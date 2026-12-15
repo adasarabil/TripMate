@@ -49,6 +49,29 @@ void main() {
     );
   });
 
+  test('renames quote the new name and owner changes name the member', () {
+    final renamed = GroupActivity(
+      id: 'r',
+      groupId: 'g',
+      type: GroupActivityType.renamed,
+      actorId: 'naz',
+      detail: 'Balkan 2027',
+      createdAt: DateTime(2026, 12, 14),
+    );
+    expect(describe(renamed), 'Naz renamed the group to “Balkan 2027”');
+    expect(describe(entry(GroupActivityType.renamed)), 'Naz renamed the group');
+    expect(
+      describe(
+        entry(
+          GroupActivityType.ownerChanged,
+          actorId: 'ada',
+          targetUserId: 'ata',
+        ),
+      ),
+      'You made Ata the owner',
+    );
+  });
+
   test('relative time goes from just now to a date', () {
     final now = DateTime(2026, 12, 14, 18);
     String ago(Duration d) => relativeTime(now.subtract(d), now: now);

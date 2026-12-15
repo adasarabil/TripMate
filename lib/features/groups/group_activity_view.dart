@@ -30,6 +30,11 @@ String describeGroupActivity(
     GroupActivityType.left => '$actor left the group',
     GroupActivityType.memberAdded => '$actor added $target',
     GroupActivityType.memberRemoved => '$actor removed $target',
+    GroupActivityType.renamed =>
+      entry.detail == null
+          ? '$actor renamed the group'
+          : '$actor renamed the group to “${entry.detail}”',
+    GroupActivityType.ownerChanged => '$actor made $target the owner',
   };
 }
 
@@ -39,6 +44,8 @@ IconData groupActivityIcon(GroupActivityType type) => switch (type) {
   GroupActivityType.left => Icons.logout,
   GroupActivityType.memberAdded => Icons.person_add_alt_1_outlined,
   GroupActivityType.memberRemoved => Icons.person_remove_outlined,
+  GroupActivityType.renamed => Icons.edit_outlined,
+  GroupActivityType.ownerChanged => Icons.workspace_premium_outlined,
 };
 
 /// "just now", "5 min ago", "3 h ago", "2 d ago", then "14 Jul" (with the

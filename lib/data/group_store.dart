@@ -76,6 +76,12 @@ class GroupStore extends ChangeNotifier {
 
   bool isVisible(String id) => visibleGroups.any((group) => group.id == id);
 
+  /// Whether the current user owns the group with [id].
+  bool isOwnerOf(String id) {
+    final uid = _userId;
+    return uid != null && byId(id)?.ownerId == uid;
+  }
+
   /// Activity feed of [groupId], newest first. Empty until
   /// [watchActivity] has loaded it.
   List<GroupActivity> activityOf(String groupId) =>
@@ -243,18 +249,91 @@ class GroupStore extends ChangeNotifier {
   }
 
   /// Creates a group owned by the current user and returns its ID.
-  Future<String> createGroup(String name) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) {
-      throw ArgumentError.value(name, 'name', 'must not be empty');
-    }
+  Future<String> createGroup(
+    String name, {
+    String? emoji,
+    int? colorIndex,
+  }) async {
+    final trimmed = _requireName(name);
+    _checkColorIndex(colorIndex);
     final id = await _service.createGroup(
       name: trimmed,
       ownerId: _requireUser(),
+      emoji: _cleanEmoji(emoji),
+      colorIndex: colorIndex,
     );
     await _refresh(id);
     unawaited(_log(id, GroupActivityType.created, detail: trimmed));
     return id;
+  }
+
+  /// Renames the group and sets its emoji and color. Only the owner can.
+  /// Returns whether anything changed.
+  Future<bool> updateGroupDetails(
+    String groupId, {
+    required String name,
+    String? emoji,
+    int? colorIndex,
+  }) async {
+    final trimmed = _requireName(name);
+    _checkColorIndex(colorIndex);
+    final uid = _requireUser();
+    final group = byId(groupId);
+    if (group == null || group.ownerId != uid) return false;
+
+    final cleanEmoji = _cleanEmoji(emoji);
+    if (group.name == trimmed &&
+        group.emoji == cleanEmoji &&
+        group.colorIndex == colorIndex) {
+      return false;
+    }
+    await _service.updateGroupDetails(
+      groupId,
+      name: trimmed,
+      emoji: cleanEmoji,
+      colorIndex: colorIndex,
+    );
+    await _refresh(groupId);
+    if (group.name != trimmed) {
+      unawaited(_log(groupId, GroupActivityType.renamed, detail: trimmed));
+    }
+    return true;
+  }
+
+  /// Makes [newOwnerId] the owner. Only the owner can, and only for a member
+  /// who has not left the group. Returns whether it did.
+  Future<bool> transferOwnership(String groupId, String newOwnerId) async {
+    final uid = _requireUser();
+    final group = byId(groupId);
+    if (group == null ||
+        group.ownerId != uid ||
+        newOwnerId == uid ||
+        !group.isVisibleTo(newOwnerId)) {
+      return false;
+    }
+    await _service.transferOwnership(groupId, newOwnerId);
+    await _refresh(groupId);
+    unawaited(
+      _log(groupId, GroupActivityType.ownerChanged, targetUserId: newOwnerId),
+    );
+    return true;
+  }
+
+  /// Deletes the group with its invite code and feed. Only the owner can.
+  /// The caller makes sure the group has no trips left. Returns whether it
+  /// did.
+  Future<bool> deleteGroup(String groupId) async {
+    final uid = _requireUser();
+    final group = byId(groupId);
+    if (group == null || group.ownerId != uid) return false;
+    await _service.deleteGroup(groupId);
+    _activitySubs.remove(groupId)?.cancel();
+    _activity.remove(groupId);
+    _activityLoading.remove(groupId);
+    _activityErrors.remove(groupId);
+    _groups = List.unmodifiable(_groups.where((g) => g.id != groupId));
+    notifyListeners();
+    return true;
   }
 
   /// Hides the group from My Groups without removing the membership.
@@ -346,6 +425,26 @@ class GroupStore extends ChangeNotifier {
       );
     }
     notifyListeners();
+  }
+
+  static String _requireName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'must not be empty');
+    }
+    return trimmed;
+  }
+
+  static void _checkColorIndex(int? colorIndex) {
+    if (colorIndex != null &&
+        (colorIndex < 0 || colorIndex >= Group.colorCount)) {
+      throw RangeError.range(colorIndex, 0, Group.colorCount - 1, 'colorIndex');
+    }
+  }
+
+  static String? _cleanEmoji(String? emoji) {
+    final trimmed = emoji?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
 
   String _requireUser() {

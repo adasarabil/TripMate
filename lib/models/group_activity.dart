@@ -8,7 +8,9 @@ enum GroupActivityType {
   joined,
   left,
   memberAdded,
-  memberRemoved;
+  memberRemoved,
+  renamed,
+  ownerChanged;
 
   /// The stored name, or null for an unknown value.
   static GroupActivityType? tryParse(dynamic value) {
@@ -24,8 +26,8 @@ enum GroupActivityType {
 /// `groups/{groupId}/activity/{id}`.
 ///
 /// [actorId] is the user who did it; [targetUserId] is the member it was
-/// done to (added or removed); [detail] holds extra text such as the group
-/// name at creation.
+/// done to (added, removed or made owner); [detail] holds extra text such
+/// as the group name at creation or after renaming.
 @immutable
 class GroupActivity {
   const GroupActivity({
