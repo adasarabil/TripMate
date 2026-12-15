@@ -26,7 +26,8 @@ service cloud.firestore {
     // Collection: invite_codes
     // Document ID: {code} (normalized invite code, 1..32 chars)
     // Access: Authenticated users can `get` a specific code; `list` and
-    //         `update` are denied. Only the owner can create or delete.
+    //         `update` are denied. Only the owner can create; the code's
+    //         owner or the group's current owner can delete.
     // Fields:
     //   - groupId: string (required, 1..128 chars)
     //   - ownerId: string (required, 1..128 chars, must equal request.auth.uid)
@@ -35,23 +36,28 @@ service cloud.firestore {
     // Document ID: {groupId}
     // Access: Only group members can read. Authenticated creators can create
     //         groups they own. Existing members can update (preserving id,
-    //         ownerId, inviteCode, createdAt, and keeping ownerId in memberIds);
-    //         non-members can self-join via invite code (modifying only
+    //         inviteCode, createdAt, and keeping ownerId in memberIds); only
+    //         the owner can change name, emoji, colorIndex or ownerId, and a
+    //         new owner must be a member who has not left. Non-members can
+    //         self-join via invite code (modifying only
     //         memberIds/hiddenByUserIds to add themselves). Only owner can delete.
     // Fields:
     //   - id: string (required, immutable, must equal {groupId})
     //   - name: string (required, 1..100 chars)
     //   - inviteCode: string (required, immutable, 1..32 chars)
-    //   - ownerId: string (required, immutable, must be in memberIds)
+    //   - ownerId: string (required, must be in memberIds, owner-only change)
     //   - memberIds: list (required, 1..50 items)
     //   - hiddenByUserIds: list (required, 0..50 items)
     //   - tripIds: list (required, 0..100 items)
     //   - createdAt: timestamp | ISO-8601 string | null (optional, immutable)
+    //   - emoji: string (optional, 1..16 chars)
+    //   - colorIndex: int (optional, 0..7)
     //
     // Subcollection: groups/{groupId}/activity
     // Document ID: {activityId}
     // Access: Group members can read and add entries in their own name.
-    //         Entries are never edited or deleted by clients.
+    //         Entries are never edited; only the group owner can delete them,
+    //         together with the group.
     // Fields:
     //   - id: string (required, must equal {activityId})
     //   - groupId: string (required, must equal {groupId})
@@ -278,7 +284,9 @@ service cloud.firestore {
           'memberIds',
           'hiddenByUserIds',
           'tripIds',
-          'createdAt'
+          'createdAt',
+          'emoji',
+          'colorIndex'
         ]) &&
         hasRequiredFields(data, [
           'id',
@@ -298,15 +306,32 @@ service cloud.firestore {
         data.ownerId in data.memberIds &&
         isValidList(data.hiddenByUserIds, 0, 50) &&
         isValidList(data.tripIds, 0, 100) &&
-        isValidNullableTimestampOrDateString(data, 'createdAt');
+        isValidNullableTimestampOrDateString(data, 'createdAt') &&
+        (!('emoji' in data) || isValidBoundedString(data.emoji, 1, 16)) &&
+        (!('colorIndex' in data) ||
+          (data.colorIndex is int && data.colorIndex >= 0 && data.colorIndex <= 7));
     }
 
     function isValidGroupMemberUpdate(groupId) {
       return request.auth.uid in resource.data.memberIds &&
-        areImmutableFieldsUnchanged(['id', 'ownerId', 'inviteCode']) &&
+        areImmutableFieldsUnchanged(['id', 'inviteCode']) &&
         isOptionalFieldUnchanged('createdAt') &&
+        (!request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['ownerId', 'name', 'emoji', 'colorIndex']) ||
+          resource.data.ownerId == request.auth.uid) &&
+        (request.resource.data.ownerId == resource.data.ownerId ||
+          !(request.resource.data.ownerId in request.resource.data.hiddenByUserIds)) &&
         request.resource.data.ownerId in request.resource.data.memberIds &&
         isValidGroup(request.resource.data, groupId);
+    }
+
+    function isGroupOwnerById(groupId) {
+      return isAuthenticated() &&
+        groupId is string &&
+        groupId.size() >= 1 &&
+        groupId.size() <= 128 &&
+        exists(/databases/$(database)/documents/groups/$(groupId)) &&
+        get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == request.auth.uid;
     }
 
     function isValidGroupSelfJoin(groupId) {
@@ -339,7 +364,15 @@ service cloud.firestore {
         hasRequiredFields(data, ['id', 'groupId', 'type', 'actorId', 'createdAt']) &&
         data.id == activityId &&
         data.groupId == groupId &&
-        data.type in ['created', 'joined', 'left', 'memberAdded', 'memberRemoved'] &&
+        data.type in [
+          'created',
+          'joined',
+          'left',
+          'memberAdded',
+          'memberRemoved',
+          'renamed',
+          'ownerChanged'
+        ] &&
         data.actorId == request.auth.uid &&
         (!('targetUserId' in data) || isValidBoundedString(data.targetUserId, 1, 128)) &&
         (!('detail' in data) || isValidBoundedString(data.detail, 1, 200)) &&
@@ -669,7 +702,8 @@ service cloud.firestore {
         isValidInviteCode(request.resource.data, code);
       allow update: if false;
       allow delete: if isAuthenticated() &&
-        resource.data.ownerId == request.auth.uid;
+        (resource.data.ownerId == request.auth.uid ||
+          isGroupOwnerById(resource.data.groupId));
     }
 
     match /groups/{groupId} {
@@ -688,7 +722,8 @@ service cloud.firestore {
         allow read: if isGroupMemberById(groupId);
         allow create: if isGroupMemberById(groupId) &&
           isValidGroupActivity(request.resource.data, groupId, activityId);
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isGroupOwnerById(groupId);
       }
     }
 
