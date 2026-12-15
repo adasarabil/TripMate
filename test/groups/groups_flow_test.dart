@@ -417,6 +417,74 @@ void main() {
     expect(find.text('Leave group'), findsOneWidget);
   });
 
+  testWidgets('tapping a member opens their card with trips and balance', (
+    tester,
+  ) async {
+    await _openGroups(tester);
+    await _tap(tester, find.text('Interrail Gang'));
+
+    await _scrollTo(tester, find.byKey(const ValueKey('member-ata')));
+    await _tap(tester, find.byKey(const ValueKey('member-ata')));
+    expect(find.text('TRIPS TOGETHER'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('member-trip-interrail-summer')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('You owe Ata'), findsOneWidget);
+    expect(find.text('Make owner'), findsOneWidget);
+    expect(find.text('Remove from group'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    await _tap(tester, find.byKey(const ValueKey('member-naz')));
+    expect(find.textContaining('Settled up'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    await _tap(tester, find.byKey(const ValueKey('member-ada')));
+    expect(find.text('YOUR TRIPS IN THIS GROUP'), findsOneWidget);
+    expect(find.text('Owner'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
+    expect(find.text('Make owner'), findsNothing);
+    expect(find.text('Remove from group'), findsNothing);
+
+    // A trip on the card opens its detail.
+    await _tap(
+      tester,
+      find.byKey(const ValueKey('member-trip-interrail-summer')),
+    );
+    expect(find.text('Interrail Summer'), findsWidgets);
+    expect(find.text('YOUR TRIPS IN THIS GROUP'), findsNothing);
+  });
+
+  testWidgets('the owner removes and promotes members from their card', (
+    tester,
+  ) async {
+    await _openGroups(tester);
+    await _tap(tester, find.text('Interrail Gang'));
+    final store = _ctx(tester).read<GroupStore>();
+
+    await _scrollTo(tester, find.byKey(const ValueKey('member-arda')));
+    await _tap(tester, find.byKey(const ValueKey('member-arda')));
+    await _tap(tester, find.text('Remove from group'));
+    expect(find.text('Remove member?'), findsOneWidget);
+    await _tap(tester, _filled('Remove'));
+    expect(store.byId('interrail-gang')!.memberIds, isNot(contains('arda')));
+
+    await _tap(tester, find.byKey(const ValueKey('member-naz')));
+    await _tap(tester, find.text('Make owner'));
+    expect(find.text('Make Naz Zağlı the owner?'), findsOneWidget);
+    expect(find.text('Choose the new owner'), findsNothing);
+    await _tap(tester, _filled('Make owner'));
+    expect(store.byId('interrail-gang')!.ownerId, 'naz');
+
+    // Ada is not the owner any more, so the card has no owner actions.
+    await _tap(tester, find.byKey(const ValueKey('member-emre')));
+    expect(find.text('TRIPS TOGETHER'), findsOneWidget);
+    expect(find.text('Make owner'), findsNothing);
+    expect(find.text('Remove from group'), findsNothing);
+  });
+
   testWidgets('Group Detail shows the invite code as a QR code', (
     tester,
   ) async {

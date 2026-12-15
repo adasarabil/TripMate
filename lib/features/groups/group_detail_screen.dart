@@ -16,6 +16,7 @@ import '../trips/trip_format.dart';
 import 'group_activity_view.dart';
 import 'groups_common.dart';
 import 'invite_qr.dart';
+import 'member_profile_sheet.dart';
 import 'my_groups_screen.dart' show CreateGroupSheet;
 
 /// 19 · Group Detail & Invite.
@@ -268,14 +269,14 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     );
   });
 
-  Future<void> _transferOwnership(Group group) => _guard(() async {
-    final users = context.read<UserStore>();
+  Future<String?> _pickNewOwner(
+    Group group,
+    String Function(String id) nameOf,
+  ) async {
     final candidates = [
       for (final id in group.memberIds)
         if (id != group.ownerId && group.isVisibleTo(id)) id,
     ];
-    String nameOf(String id) =>
-        users.byId(id)?.displayName ?? users.firstNameOf(id);
 
     if (candidates.isEmpty) {
       await showDialog<void>(
@@ -293,10 +294,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           ],
         ),
       );
-      return;
+      return null;
     }
 
-    final newOwnerId = await showDialog<String>(
+    return showDialog<String>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
         title: const Text('Choose the new owner'),
@@ -312,41 +313,71 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         ],
       ),
     );
-    if (newOwnerId == null || !mounted) return;
-    final name = nameOf(newOwnerId);
-    final confirmed = await confirmAction(
-      context,
-      title: 'Make $name the owner?',
-      message:
-          'You stay a member, but only $name will be able to edit, delete '
-          'or remove members from ${group.name}.',
-      confirmLabel: 'Make owner',
-    );
-    if (!confirmed || !mounted) return;
+  }
 
-    final messenger = ScaffoldMessenger.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-    try {
-      final moved = await context.read<GroupStore>().transferOwnership(
-        group.id,
-        newOwnerId,
-      );
-      if (moved) {
-        showAppSnackBarOn(
-          messenger,
-          '$name is now the owner of ${group.name}.',
-          colorScheme: colorScheme,
-        );
-      }
-    } catch (error) {
-      showAppSnackBarOn(
-        messenger,
-        groupErrorMessage(error, 'Could not change the owner.'),
-        isError: true,
-        colorScheme: colorScheme,
-      );
+  Future<void> _openMember(Group group, String memberId) async {
+    if (_busy) return;
+    final action = await showModalBottomSheet<MemberAction>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => MemberProfileSheet(groupId: group.id, userId: memberId),
+    );
+    if (action == null || !mounted) return;
+    final current = context.read<GroupStore>().byId(group.id);
+    if (current == null) return;
+    final users = context.read<UserStore>();
+    final name =
+        users.byId(memberId)?.displayName ?? users.firstNameOf(memberId);
+    switch (action) {
+      case MemberAction.makeOwner:
+        await _transferOwnership(current, to: memberId);
+      case MemberAction.remove:
+        await _removeMember(current, memberId, name);
     }
-  });
+  }
+
+  Future<void> _transferOwnership(Group group, {String? to}) =>
+      _guard(() async {
+        final users = context.read<UserStore>();
+        String nameOf(String id) =>
+            users.byId(id)?.displayName ?? users.firstNameOf(id);
+        final newOwnerId = to ?? await _pickNewOwner(group, nameOf);
+        if (newOwnerId == null || !mounted) return;
+        final name = nameOf(newOwnerId);
+        final confirmed = await confirmAction(
+          context,
+          title: 'Make $name the owner?',
+          message:
+              'You stay a member, but only $name will be able to edit, delete '
+              'or remove members from ${group.name}.',
+          confirmLabel: 'Make owner',
+        );
+        if (!confirmed || !mounted) return;
+
+        final messenger = ScaffoldMessenger.of(context);
+        final colorScheme = Theme.of(context).colorScheme;
+        try {
+          final moved = await context.read<GroupStore>().transferOwnership(
+            group.id,
+            newOwnerId,
+          );
+          if (moved) {
+            showAppSnackBarOn(
+              messenger,
+              '$name is now the owner of ${group.name}.',
+              colorScheme: colorScheme,
+            );
+          }
+        } catch (error) {
+          showAppSnackBarOn(
+            messenger,
+            groupErrorMessage(error, 'Could not change the owner.'),
+            isError: true,
+            colorScheme: colorScheme,
+          );
+        }
+      });
 
   Future<void> _delete(Group group, int tripCount) => _guard(() async {
     if (tripCount > 0) {
@@ -579,6 +610,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 userId: id,
                 isOwner: id == group.ownerId,
                 isYou: id == userId,
+                onTap: () => _openMember(group, id),
                 onRemove: isOwner && id != group.ownerId
                     ? (displayName) => _removeMember(group, id, displayName)
                     : null,
@@ -663,12 +695,14 @@ class _MemberRow extends StatelessWidget {
     required this.isOwner,
     required this.isYou,
     required this.onRemove,
+    this.onTap,
   });
 
   final String userId;
   final bool isOwner;
   final bool isYou;
   final ValueChanged<String>? onRemove;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -679,50 +713,53 @@ class _MemberRow extends StatelessWidget {
     final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
     final tags = [if (isOwner) 'Owner', if (isYou) 'You'].join(' · ');
 
-    return Container(
-      constraints: const BoxConstraints(minHeight: 56),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+          ),
         ),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: theme.colorScheme.surfaceContainerHighest,
-            foregroundColor: theme.colorScheme.onSurface,
-            child: Text(initial),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  tags.isEmpty ? name : '$name · $tags',
-                  style: theme.textTheme.bodyMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (user != null && user.username.isNotEmpty)
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundColor: theme.colorScheme.surfaceContainerHighest,
+              foregroundColor: theme.colorScheme.onSurface,
+              child: Text(initial),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Text(
-                    '@${user.username}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                    tags.isEmpty ? name : '$name · $tags',
+                    style: theme.textTheme.bodyMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-              ],
+                  if (user != null && user.username.isNotEmpty)
+                    Text(
+                      '@${user.username}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (onRemove != null)
-            IconButton(
-              tooltip: 'Remove $name',
-              onPressed: () => onRemove!(name),
-              icon: const Icon(Icons.close, size: 16),
-            ),
-        ],
+            if (onRemove != null)
+              IconButton(
+                tooltip: 'Remove $name',
+                onPressed: () => onRemove!(name),
+                icon: const Icon(Icons.close, size: 16),
+              ),
+          ],
+        ),
       ),
     );
   }
