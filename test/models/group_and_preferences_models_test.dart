@@ -103,6 +103,35 @@ void main() {
       expect(Group.fromMap(group.toMap()).hashCode, group.hashCode);
     });
 
+    test('emoji and color are optional and only written when set', () {
+      final plain = Group.fromMap(full);
+      expect(plain.emoji, isNull);
+      expect(plain.colorIndex, isNull);
+      expect(plain.toMap().containsKey('emoji'), isFalse);
+      expect(plain.toMap().containsKey('colorIndex'), isFalse);
+
+      final styled = Group.fromMap({...full, 'emoji': '🚆', 'colorIndex': 2});
+      expect(styled.emoji, '🚆');
+      expect(styled.colorIndex, 2);
+      expect(Group.fromMap(styled.toMap()), styled);
+      expect(styled, isNot(plain));
+
+      final cleared = styled.copyWith(clearEmoji: true, clearColorIndex: true);
+      expect(cleared, plain);
+    });
+
+    test('blank emoji and out-of-range colors are ignored', () {
+      for (final color in [-1, Group.colorCount, 'blue', 2.5]) {
+        expect(
+          Group.fromMap({...full, 'colorIndex': color}).colorIndex,
+          isNull,
+          reason: '$color',
+        );
+      }
+      expect(Group.fromMap({...full, 'colorIndex': '4'}).colorIndex, 4);
+      expect(Group.fromMap({...full, 'emoji': '  '}).emoji, isNull);
+    });
+
     test('a group without createdAt writes null', () {
       final group = Group.fromMap({...full}..remove('createdAt'));
       expect(group.toMap()['createdAt'], isNull);

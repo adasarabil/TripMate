@@ -34,7 +34,24 @@ abstract interface class GroupService {
 
   /// Creates a group owned by [ownerId] with a new unique invite code and
   /// returns its ID. The group and its invite code are written together.
-  Future<String> createGroup({required String name, required String ownerId});
+  Future<String> createGroup({
+    required String name,
+    required String ownerId,
+    String? emoji,
+    int? colorIndex,
+  });
+
+  /// Sets the group's name and look. A null [emoji] or [colorIndex] removes
+  /// it, so the avatar falls back to the initial and default color.
+  Future<void> updateGroupDetails(
+    String groupId, {
+    required String name,
+    String? emoji,
+    int? colorIndex,
+  });
+
+  /// Makes [newOwnerId], who must already be a member, the owner.
+  Future<void> transferOwnership(String groupId, String newOwnerId);
 
   /// Adds [userId] to the group behind [normalizedCode] and makes it visible
   /// to them again if they had left. Returns the updated group, or null for
@@ -51,7 +68,7 @@ abstract interface class GroupService {
   /// They stay in `memberIds`, so old trips and expenses still resolve.
   Future<void> leaveGroup(String groupId, String userId);
 
-  /// Deletes the group and its invite code.
+  /// Deletes the group, its invite code and its activity feed.
   Future<void> deleteGroup(String groupId);
 
   /// The newest [limit] activity entries of the group, newest first,
@@ -124,28 +141,52 @@ class FirestoreGroupService implements GroupService {
   }
 
   @override
-  Future<String> createGroup({required String name, required String ownerId}) =>
-      _guard('Could not create the group.', () async {
-        final code = await _newUniqueInviteCode();
-        final ref = _groups.doc();
-        final group = Group(
-          id: ref.id,
-          name: name,
-          inviteCode: code,
-          ownerId: ownerId,
-          memberIds: [ownerId],
-          createdAt: DateTime.now(),
-        );
+  Future<String> createGroup({
+    required String name,
+    required String ownerId,
+    String? emoji,
+    int? colorIndex,
+  }) => _guard('Could not create the group.', () async {
+    final code = await _newUniqueInviteCode();
+    final ref = _groups.doc();
+    final group = Group(
+      id: ref.id,
+      name: name,
+      inviteCode: code,
+      ownerId: ownerId,
+      memberIds: [ownerId],
+      createdAt: DateTime.now(),
+      emoji: emoji,
+      colorIndex: colorIndex,
+    );
 
-        final batch = _db.batch()
-          ..set(ref, group.toMap())
-          ..set(_inviteCodes.doc(code), {
-            'groupId': ref.id,
-            'ownerId': ownerId,
-          });
-        await batch.commit();
-        return ref.id;
-      });
+    final batch = _db.batch()
+      ..set(ref, group.toMap())
+      ..set(_inviteCodes.doc(code), {'groupId': ref.id, 'ownerId': ownerId});
+    await batch.commit();
+    return ref.id;
+  });
+
+  @override
+  Future<void> updateGroupDetails(
+    String groupId, {
+    required String name,
+    String? emoji,
+    int? colorIndex,
+  }) => _guard(
+    'Could not update the group.',
+    () => _groups.doc(groupId).update({
+      'name': name,
+      'emoji': emoji ?? FieldValue.delete(),
+      'colorIndex': colorIndex ?? FieldValue.delete(),
+    }),
+  );
+
+  @override
+  Future<void> transferOwnership(String groupId, String newOwnerId) => _guard(
+    'Could not change the owner.',
+    () => _groups.doc(groupId).update({'ownerId': newOwnerId}),
+  );
 
   @override
   Future<Group?> joinGroupWithCode(String normalizedCode, String userId) =>
@@ -197,7 +238,13 @@ class FirestoreGroupService implements GroupService {
         final group = await getGroup(groupId);
         if (group == null) return;
 
-        final batch = _db.batch()..delete(_groups.doc(groupId));
+        // Firestore does not delete subcollections with their parent.
+        final activity = await _activity(groupId).get();
+        final batch = _db.batch();
+        for (final doc in activity.docs) {
+          batch.delete(doc.reference);
+        }
+        batch.delete(_groups.doc(groupId));
         if (group.inviteCode.isNotEmpty) {
           batch.delete(_inviteCodes.doc(group.inviteCode));
         }
