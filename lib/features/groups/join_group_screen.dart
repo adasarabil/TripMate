@@ -6,6 +6,7 @@ import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/app_widgets.dart';
 import 'groups_common.dart';
+import 'invite_qr.dart';
 
 /// 20 · Join Group. Pops with the joined group ID on success.
 class JoinGroupScreen extends StatefulWidget {
@@ -47,10 +48,7 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
       }
       showAppSnackBarOn(
         messenger,
-        groupErrorMessage(
-          error,
-          'Could not join the group. Please try again.',
-        ),
+        groupErrorMessage(error, 'Could not join the group. Please try again.'),
         isError: true,
         colorScheme: colorScheme,
       );
@@ -74,6 +72,15 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
         );
         Navigator.pop(context, groupId);
     }
+  }
+
+  Future<void> _scan() async {
+    if (_joined || _joining) return;
+    final code = await scanInviteCode(context);
+    if (code == null || !mounted) return;
+    _code.text = code;
+    setState(() => _serverError = null);
+    await _join();
   }
 
   @override
@@ -158,6 +165,12 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
                           ],
                         )
                       : const Text('Join Group'),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                OutlinedButton.icon(
+                  onPressed: _joining ? null : _scan,
+                  icon: const Icon(Icons.qr_code_scanner, size: 18),
+                  label: const Text('Scan QR code'),
                 ),
               ],
             ),
