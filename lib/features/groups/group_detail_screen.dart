@@ -15,6 +15,7 @@ import '../../ui/async_state_view.dart';
 import '../trips/trip_format.dart';
 import 'group_activity_view.dart';
 import 'groups_common.dart';
+import 'invite_qr.dart';
 import 'my_groups_screen.dart' show CreateGroupSheet;
 
 /// 19 · Group Detail & Invite.
@@ -115,6 +116,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       );
     }
   });
+
+  Future<void> _showQr(Group group) => _guard(
+    () => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => InviteQrSheet(group: group),
+    ),
+  );
 
   Future<void> _invite(Group group) => _guard(() async {
     final store = context.read<GroupStore>();
@@ -509,6 +519,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    OutlinedButton.icon(
+                      onPressed: () => _showQr(group),
+                      icon: const Icon(Icons.qr_code_2, size: 18),
+                      label: const Text('Show QR code'),
                     ),
                   ],
                 ),

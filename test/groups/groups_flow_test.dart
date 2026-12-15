@@ -7,6 +7,7 @@ import 'package:tripmate/app/step22_routes.dart';
 import 'package:tripmate/data/group_store.dart';
 import 'package:tripmate/data/settings_provider.dart';
 import 'package:tripmate/data/trip_store.dart';
+import 'package:tripmate/features/groups/invite_qr.dart';
 import 'package:tripmate/main.dart';
 import 'package:tripmate/models/user_preferences.dart';
 import 'package:tripmate/services/preferences_service.dart';
@@ -414,6 +415,45 @@ void main() {
     expect(find.text('Transfer ownership'), findsNothing);
     expect(find.text('Delete group'), findsNothing);
     expect(find.text('Leave group'), findsOneWidget);
+  });
+
+  testWidgets('Group Detail shows the invite code as a QR code', (
+    tester,
+  ) async {
+    await _openGroups(tester);
+    await _tap(tester, find.text('Interrail Gang'));
+    await _tap(tester, find.widgetWithText(OutlinedButton, 'Show QR code'));
+    expect(find.text('Scan to join'), findsOneWidget);
+    expect(find.byKey(const Key('invite-qr')), findsOneWidget);
+    expect(find.text('TRP-4K9X'), findsWidgets);
+  });
+
+  testWidgets('Join Group joins with a scanned QR code', (tester) async {
+    final original = scanInviteCode;
+    addTearDown(() => scanInviteCode = original);
+    String? scanned;
+    scanInviteCode = (_) async => scanned;
+
+    await _openGroups(tester);
+    await _tap(tester, find.text('Join with invite code'));
+    final scan = find.widgetWithText(OutlinedButton, 'Scan QR code');
+
+    // Going back from the camera keeps the screen as it was.
+    await _tap(tester, scan);
+    expect(find.text('Join Group'), findsWidgets);
+    expect(_ctx(tester).read<GroupStore>().visibleGroups, hasLength(3));
+
+    scanned = 'TRP-4K9X';
+    await _tap(tester, scan);
+    expect(
+      find.text('You are already a member of Interrail Gang'),
+      findsOneWidget,
+    );
+
+    scanned = 'TRP-7M2Q';
+    await _tap(tester, scan);
+    expect(find.widgetWithText(AppBar, 'Cappadocia Crew'), findsOneWidget);
+    expect(find.text('You joined Cappadocia Crew.'), findsOneWidget);
   });
 
   testWidgets('unknown or left group IDs show a safe state', (tester) async {
