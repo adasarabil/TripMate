@@ -95,8 +95,40 @@ service cloud.firestore {
     //   - place_logs/{logId}
     //   - expenses/{expenseId}
     //   - settlement_state/{docId}
+    //   - checklist/{itemId}
+    //   - polls/{pollId}
     // Access: Requires parent trips/{tripId} to exist and request.auth.uid
     //         to be listed in parent trip.memberIds.
+    //
+    // Subcollection: trips/{tripId}/checklist
+    // Document ID: {itemId}
+    // Access: Trip members can read, add, tick and remove items. New items
+    //         are created in the author's own name; id, tripId, createdBy
+    //         and createdAt never change.
+    // Fields:
+    //   - id: string (required, must equal {itemId})
+    //   - tripId: string (required, must equal {tripId})
+    //   - title: string (required, 1..120 chars)
+    //   - createdBy: string (required, 1..128 chars)
+    //   - assigneeId: string | null (optional, <= 128 chars)
+    //   - done: bool (required)
+    //   - createdAt: timestamp | ISO-8601 string | null (optional, immutable)
+    //
+    // Subcollection: trips/{tripId}/polls
+    // Document ID: {pollId}
+    // Access: Trip members can read polls and create them in their own
+    //         name with no votes. A member can only add, change or remove
+    //         their own vote while the poll is open. Only the member who
+    //         asked can close, reopen or delete the poll.
+    // Fields:
+    //   - id: string (required, must equal {pollId})
+    //   - tripId: string (required, must equal {tripId})
+    //   - question: string (required, 1..160 chars)
+    //   - options: list of strings (required, 2..6 items, immutable)
+    //   - createdBy: string (required, 1..128 chars, immutable)
+    //   - votesByUserId: map of user ID → option index (required)
+    //   - closed: bool (required)
+    //   - createdAt: timestamp | ISO-8601 string | null (optional, immutable)
     //
     // Collection: nearby_places
     // Document ID: {placeId}
@@ -645,6 +677,74 @@ service cloud.firestore {
         isValidList(data.paidKeys, 0, 500);
     }
 
+    function isValidChecklistItem(data, tripId, itemId) {
+      return isValidBoundedString(itemId, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'tripId',
+          'title',
+          'createdBy',
+          'assigneeId',
+          'done',
+          'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['id', 'tripId', 'title', 'createdBy', 'done']) &&
+        data.id == itemId &&
+        data.tripId == tripId &&
+        isValidBoundedString(data.title, 1, 120) &&
+        isValidBoundedString(data.createdBy, 1, 128) &&
+        isValidNullableString(data, 'assigneeId', 128) &&
+        data.done is bool &&
+        isValidNullableTimestampOrDateString(data, 'createdAt');
+    }
+
+    function isValidPoll(data, tripId, pollId) {
+      return isValidBoundedString(pollId, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'tripId',
+          'question',
+          'options',
+          'createdBy',
+          'votesByUserId',
+          'closed',
+          'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'tripId',
+          'question',
+          'options',
+          'createdBy',
+          'votesByUserId',
+          'closed'
+        ]) &&
+        data.id == pollId &&
+        data.tripId == tripId &&
+        isValidBoundedString(data.question, 1, 160) &&
+        isValidList(data.options, 2, 6) &&
+        isValidBoundedString(data.createdBy, 1, 128) &&
+        data.votesByUserId is map &&
+        data.votesByUserId.size() <= 50 &&
+        data.closed is bool &&
+        isValidNullableTimestampOrDateString(data, 'createdAt');
+    }
+
+    // Only the caller's own vote changes, the poll is open, and the new
+    // vote (if any) points at an existing option.
+    function isValidOwnVote() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['votesByUserId']) &&
+        request.resource.data.votesByUserId.diff(resource.data.votesByUserId)
+          .affectedKeys().hasOnly([request.auth.uid]) &&
+        resource.data.closed == false &&
+        (!(request.auth.uid in request.resource.data.votesByUserId) ||
+          (request.resource.data.votesByUserId[request.auth.uid] is int &&
+            request.resource.data.votesByUserId[request.auth.uid] >= 0 &&
+            request.resource.data.votesByUserId[request.auth.uid] <
+              resource.data.options.size()));
+    }
+
     function isValidNearbyPlace(data, placeId) {
       return isValidBoundedString(placeId, 1, 128) &&
         hasOnlyAllowedFields(data, [
@@ -792,6 +892,35 @@ service cloud.firestore {
           isValidSettlementState(request.resource.data, docId);
         allow update: if isTripMemberById(tripId) &&
           isValidSettlementState(request.resource.data, docId);
+        allow delete: if isTripMemberById(tripId);
+      }
+
+      match /polls/{pollId} {
+        allow read: if isTripMemberById(tripId);
+        allow create: if isTripMemberById(tripId) &&
+          request.resource.data.createdBy == request.auth.uid &&
+          request.resource.data.votesByUserId.size() == 0 &&
+          request.resource.data.closed == false &&
+          isValidPoll(request.resource.data, tripId, pollId);
+        allow update: if isTripMemberById(tripId) &&
+          isValidPoll(request.resource.data, tripId, pollId) &&
+          (isValidOwnVote() ||
+            (resource.data.createdBy == request.auth.uid &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['closed'])));
+        allow delete: if isTripMemberById(tripId) &&
+          resource.data.createdBy == request.auth.uid;
+      }
+
+      match /checklist/{itemId} {
+        allow read: if isTripMemberById(tripId);
+        allow create: if isTripMemberById(tripId) &&
+          request.resource.data.createdBy == request.auth.uid &&
+          isValidChecklistItem(request.resource.data, tripId, itemId);
+        allow update: if isTripMemberById(tripId) &&
+          areImmutableFieldsUnchanged(['id', 'tripId', 'createdBy']) &&
+          isOptionalFieldUnchanged('createdAt') &&
+          isValidChecklistItem(request.resource.data, tripId, itemId);
         allow delete: if isTripMemberById(tripId);
       }
     }

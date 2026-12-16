@@ -522,6 +522,86 @@ abstract final class DemoSeedData {
 
   /// Catalog of places near each city's hotel. Queried by `cityKey` and
   /// sorted by `distanceMeters` on the client.
+  static const List<Map<String, dynamic>> checklistItems = [
+    {
+      'id': 'check-passport',
+      'tripId': 'interrail-summer',
+      'title': 'Passport or ID card',
+      'createdBy': 'ada',
+      'assigneeId': null,
+      'done': false,
+      'createdAt': _createdAt,
+    },
+    {
+      'id': 'check-interrail-pass',
+      'tripId': 'interrail-summer',
+      'title': 'Interrail pass in the app',
+      'createdBy': 'ada',
+      'assigneeId': 'ada',
+      'done': true,
+      'createdAt': _createdAt,
+    },
+    {
+      'id': 'check-plug-adapter',
+      'tripId': 'interrail-summer',
+      'title': 'EU plug adapter',
+      'createdBy': 'ata',
+      'assigneeId': 'ata',
+      'done': false,
+      'createdAt': _createdAt,
+    },
+    {
+      'id': 'check-insurance',
+      'tripId': 'interrail-summer',
+      'title': 'Travel insurance',
+      'createdBy': 'naz',
+      'assigneeId': 'naz',
+      'done': true,
+      'createdAt': _createdAt,
+    },
+    {
+      'id': 'check-offline-maps',
+      'tripId': 'interrail-summer',
+      'title': 'Offline maps of Rome, Florence and Venice',
+      'createdBy': 'emre',
+      'assigneeId': 'emre',
+      'done': false,
+      'createdAt': _createdAt,
+    },
+    {
+      'id': 'check-padlock',
+      'tripId': 'interrail-summer',
+      'title': 'Padlock for hostel lockers',
+      'createdBy': 'ata',
+      'assigneeId': 'arda',
+      'done': false,
+      'createdAt': _createdAt,
+    },
+  ];
+
+  static const List<Map<String, dynamic>> polls = [
+    {
+      'id': 'poll-florence-hostel',
+      'tripId': 'interrail-summer',
+      'question': 'Which hostel in Florence?',
+      'options': ['Plus Florence', 'Ostello Bello', 'Hostel Archi Rossi'],
+      'createdBy': 'naz',
+      'votesByUserId': {'ada': 1, 'naz': 1, 'ata': 0, 'emre': 1},
+      'closed': false,
+      'createdAt': '2026-12-02T18:30:00.000Z',
+    },
+    {
+      'id': 'poll-venice-day-trip',
+      'tripId': 'interrail-summer',
+      'question': 'Day trip from Venice?',
+      'options': ['Murano and Burano', 'Lido beach'],
+      'createdBy': 'ata',
+      'votesByUserId': {'ada': 0, 'naz': 0, 'ata': 0, 'emre': 1, 'arda': 0},
+      'closed': true,
+      'createdAt': '2026-12-01T12:00:00.000Z',
+    },
+  ];
+
   static const List<Map<String, dynamic>> nearbyPlaces = [
     // Rome
     {
