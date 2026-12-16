@@ -177,11 +177,18 @@ class CityEditArgs {
 }
 
 class ActivityArgs {
-  const ActivityArgs(this.tripId, this.stopId, this.day);
+  const ActivityArgs(this.tripId, this.stopId, this.day, [this.activity]);
+
+  /// Opens the form to edit an existing [activity].
+  ActivityArgs.edit(Activity activity)
+    : this(activity.tripId, activity.stopId, activity.start, activity);
 
   final String tripId;
   final String stopId;
   final DateTime day;
+
+  /// The activity being edited, or null when adding a new one.
+  final Activity? activity;
 }
 
 class LegArgs {

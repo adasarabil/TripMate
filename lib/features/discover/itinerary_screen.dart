@@ -66,6 +66,17 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
     }
   }
 
+  Future<void> _editActivity(Activity activity) async {
+    final result = await Navigator.pushNamed<Object?>(
+      context,
+      AppRoute.addActivity,
+      arguments: ActivityArgs.edit(activity),
+    );
+    if (mounted && result is DateTime) {
+      setState(() => _day = DateUtils.dateOnly(result));
+    }
+  }
+
   Future<void> _removeActivity(Activity activity) async {
     if (!await confirmRemoval(context, activity.title) || !mounted) return;
     final store = context.read<PlacesStore>();
@@ -170,6 +181,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                     _ActivityCard(
                       key: ValueKey(activity.id),
                       activity: activity,
+                      onEdit: () => _editActivity(activity),
                       onRemove: () => _removeActivity(activity),
                     ),
                 ],
@@ -204,10 +216,12 @@ class _ActivityCard extends StatelessWidget {
   const _ActivityCard({
     super.key,
     required this.activity,
+    required this.onEdit,
     required this.onRemove,
   });
 
   final Activity activity;
+  final VoidCallback onEdit;
   final VoidCallback onRemove;
 
   @override
@@ -248,6 +262,11 @@ class _ActivityCard extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
+              IconButton(
+                tooltip: 'Edit ${activity.title}',
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined, size: 16),
               ),
               IconButton(
                 tooltip: 'Remove ${activity.title}',
