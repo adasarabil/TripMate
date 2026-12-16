@@ -7,7 +7,7 @@ import '../data/settings_provider.dart';
 import '../data/trip_store.dart';
 import '../models/models.dart';
 import '../ui/app_theme.dart';
-import '../ui/app_widgets.dart';
+import '../ui/trip_cover.dart';
 import '../ui/async_state_view.dart';
 import 'step22_routes.dart';
 import 'trip_actions.dart';
@@ -65,8 +65,9 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
             padding: const EdgeInsets.only(right: AppSpacing.sm),
             child: IconButton(
               tooltip: 'Open Profile',
-              onPressed: () =>
-                  context.read<SettingsProvider>().selectTab(AppMainTab.profile),
+              onPressed: () => context.read<SettingsProvider>().selectTab(
+                AppMainTab.profile,
+              ),
               icon: CircleAvatar(
                 radius: 15,
                 backgroundColor: theme.colorScheme.surface,
@@ -221,9 +222,13 @@ class _TripCard extends StatelessWidget {
                       children: [
                         SizedBox.square(
                           dimension: 62,
-                          child: AppImage(
-                            asset: trip.coverAsset ?? AppAssets.tripCover,
+                          child: TripCover(
+                            seed: trip.id,
+                            asset: trip.coverAsset,
                             imageUrl: trip.imageUrl,
+                            icon: trip.stops.length > 1
+                                ? Icons.route_rounded
+                                : Icons.place_outlined,
                           ),
                         ),
                         const SizedBox(width: AppSpacing.md),

@@ -7,6 +7,7 @@ import '../../data/trip_store.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/app_widgets.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/trip_cover.dart';
 import 'trip_feedback.dart';
 import 'trip_format.dart';
 
@@ -64,8 +65,8 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.image_outlined),
-              title: const Text('Use trip cover'),
+              leading: const Icon(Icons.gradient_outlined),
+              title: const Text('Use a colour cover'),
               onTap: () => Navigator.pop(sheetContext, AppAssets.tripCover),
             ),
             if (_coverAsset != null)
@@ -369,7 +370,7 @@ class _CoverPicker extends StatelessWidget {
           child: AspectRatio(
             aspectRatio: 16 / 7,
             child: selected != null
-                ? AppImage(asset: selected)
+                ? TripCover(seed: 'new-trip', asset: selected, radius: 0)
                 : ExcludeSemantics(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
