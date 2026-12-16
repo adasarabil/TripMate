@@ -579,6 +579,29 @@ abstract final class DemoSeedData {
     },
   ];
 
+  static const List<Map<String, dynamic>> polls = [
+    {
+      'id': 'poll-florence-hostel',
+      'tripId': 'interrail-summer',
+      'question': 'Which hostel in Florence?',
+      'options': ['Plus Florence', 'Ostello Bello', 'Hostel Archi Rossi'],
+      'createdBy': 'naz',
+      'votesByUserId': {'ada': 1, 'naz': 1, 'ata': 0, 'emre': 1},
+      'closed': false,
+      'createdAt': '2026-12-02T18:30:00.000Z',
+    },
+    {
+      'id': 'poll-venice-day-trip',
+      'tripId': 'interrail-summer',
+      'question': 'Day trip from Venice?',
+      'options': ['Murano and Burano', 'Lido beach'],
+      'createdBy': 'ata',
+      'votesByUserId': {'ada': 0, 'naz': 0, 'ata': 0, 'emre': 1, 'arda': 0},
+      'closed': true,
+      'createdAt': '2026-12-01T12:00:00.000Z',
+    },
+  ];
+
   static const List<Map<String, dynamic>> nearbyPlaces = [
     // Rome
     {
