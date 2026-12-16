@@ -53,6 +53,8 @@ void main() {
 
     service.holdPendingWrites();
     service.setOnline(true);
+    // One pump delivers the stream event, the next one rebuilds the banner.
+    await tester.pump();
     await tester.pump();
     expect(find.textContaining('Syncing your changes'), findsOneWidget);
 

@@ -21,9 +21,9 @@ enum ConnectionStatus {
 /// waits [offlineDelay] before it reports [ConnectionStatus.offline].
 class ConnectionStore extends ChangeNotifier {
   ConnectionStore({
-    required ConnectionService service,
+    required this._service,
     this.offlineDelay = const Duration(seconds: 3),
-  }) : _service = service;
+  });
 
   final ConnectionService _service;
   final Duration offlineDelay;
