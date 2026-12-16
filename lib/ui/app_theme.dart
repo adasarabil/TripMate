@@ -1,13 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+/// TripMate palette: indigo for actions, pink for food, soft lilac tints.
 abstract final class AppColors {
   static const white = Color(0xFFFFFFFF);
-  static const lightGray = Color(0xFFF2F2F2);
-  static const charcoal = Color(0xFF262626);
-  static const action = Color(0xFF3E3E3E);
-  static const muted = Color(0xFF666666);
-  static const outline = Color(0xFF999999);
-  static const error = Color(0xFFBB2424);
+  static const indigo = Color(0xFF3B3FA8);
+  static const ink = Color(0xFF1B1D33);
+  static const muted = Color(0xFF62657E);
+  static const page = Color(0xFFF6F6FB);
+  static const lilac = Color(0xFFE5E5FA);
+  static const pink = Color(0xFFC2497A);
+  static const error = Color(0xFFBA2D3F);
 }
 
 abstract final class AppSpacing {
@@ -27,36 +29,54 @@ abstract final class AppTheme {
   static ThemeData _build(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
     final family = ColorScheme.fromSeed(
-      seedColor: AppColors.action,
+      seedColor: AppColors.indigo,
       brightness: brightness,
     );
-    final colors = family.copyWith(
-      primary: isDark ? const Color(0xFFE7E7E7) : AppColors.action,
-      onPrimary: isDark ? AppColors.charcoal : AppColors.white,
-      surface: isDark ? const Color(0xFF1B1B1B) : AppColors.white,
-      surfaceContainerHighest: isDark
-          ? const Color(0xFF292929)
-          : AppColors.lightGray,
-      onSurface: isDark ? const Color(0xFFF2F2F2) : AppColors.charcoal,
-      onSurfaceVariant: isDark ? const Color(0xFFBDBDBD) : AppColors.muted,
-      outline: isDark ? const Color(0xFF767676) : AppColors.outline,
-      outlineVariant: isDark
-          ? const Color(0xFF4B4B4B)
-          : const Color(0xFFD6D6D6),
-      error: isDark ? const Color(0xFFFFB4A9) : AppColors.error,
-      // The seed adds a blue-green tint here; keep selections grey to match
-      // the rest of the theme.
-      secondaryContainer: isDark
-          ? const Color(0xFF3A3A3A)
-          : const Color(0xFFE3E3E3),
-      onSecondaryContainer: isDark
-          ? const Color(0xFFF2F2F2)
-          : AppColors.charcoal,
-    );
+    // Food places use the tertiary (pink) pair and activities the secondary
+    // (lilac) pair, so both stay readable in light and dark mode.
+    final colors = isDark
+        ? family.copyWith(
+            primary: const Color(0xFFA9ABF5),
+            onPrimary: const Color(0xFF1B1D4F),
+            primaryContainer: const Color(0xFF2E3170),
+            onPrimaryContainer: const Color(0xFFE0E0FF),
+            secondaryContainer: const Color(0xFF2E3170),
+            onSecondaryContainer: const Color(0xFFE0E0FF),
+            tertiary: const Color(0xFFF08DB5),
+            tertiaryContainer: const Color(0xFF5A2440),
+            onTertiaryContainer: const Color(0xFFFFD9E6),
+            surface: const Color(0xFF1C1D2E),
+            surfaceContainerLowest: const Color(0xFF12131F),
+            surfaceContainerHighest: const Color(0xFF272839),
+            onSurface: const Color(0xFFECECF6),
+            onSurfaceVariant: const Color(0xFFA8AAC2),
+            outline: const Color(0xFF5B5D78),
+            outlineVariant: const Color(0xFF303248),
+            error: const Color(0xFFFFB4AB),
+          )
+        : family.copyWith(
+            primary: AppColors.indigo,
+            onPrimary: AppColors.white,
+            primaryContainer: AppColors.lilac,
+            onPrimaryContainer: const Color(0xFF23267A),
+            secondaryContainer: AppColors.lilac,
+            onSecondaryContainer: AppColors.indigo,
+            tertiary: AppColors.pink,
+            tertiaryContainer: const Color(0xFFFBE3EE),
+            onTertiaryContainer: const Color(0xFF8E2A55),
+            surface: AppColors.white,
+            surfaceContainerLowest: AppColors.page,
+            surfaceContainerHighest: const Color(0xFFEEEEF6),
+            onSurface: AppColors.ink,
+            onSurfaceVariant: AppColors.muted,
+            outline: const Color(0xFFB9BBD0),
+            outlineVariant: const Color(0xFFE2E3EF),
+            error: AppColors.error,
+          );
     final base = ThemeData(
       colorScheme: colors,
       fontFamily: 'Inter',
-      scaffoldBackgroundColor: colors.surface,
+      scaffoldBackgroundColor: colors.surfaceContainerLowest,
     );
     final text = base.textTheme.copyWith(
       headlineMedium: base.textTheme.headlineMedium?.copyWith(
@@ -81,11 +101,11 @@ abstract final class AppTheme {
       ),
     );
     final controlShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(5),
+      borderRadius: BorderRadius.circular(12),
     );
     OutlineInputBorder inputBorder(Color color, {double width = 1}) =>
         OutlineInputBorder(
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: color, width: width),
         );
 
@@ -96,19 +116,19 @@ abstract final class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        backgroundColor: colors.surfaceContainerHighest,
+        backgroundColor: colors.surface,
         foregroundColor: colors.onSurface,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: text.titleLarge?.copyWith(color: colors.onSurface),
-        shape: Border(bottom: BorderSide(color: colors.outline)),
+        shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
       ),
       cardTheme: CardThemeData(
         color: colors.surface,
         margin: EdgeInsets.zero,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          side: BorderSide(color: colors.outline),
-          borderRadius: BorderRadius.circular(7),
+          side: BorderSide(color: colors.outlineVariant),
+          borderRadius: BorderRadius.circular(14),
         ),
       ),
       inputDecorationTheme: InputDecorationThemeData(
@@ -135,7 +155,7 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 48),
-          foregroundColor: colors.onSurface,
+          foregroundColor: colors.primary,
           side: BorderSide(color: colors.primary),
           shape: controlShape,
           textStyle: text.labelLarge,
@@ -144,7 +164,9 @@ abstract final class AppTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           visualDensity: VisualDensity.compact,
-          side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
+          side: WidgetStatePropertyAll(
+            BorderSide(color: colors.outlineVariant),
+          ),
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
                 ? colors.primary
@@ -161,12 +183,12 @@ abstract final class AppTheme {
         backgroundColor: colors.primary,
         foregroundColor: colors.onPrimary,
         elevation: 0,
-        shape: const CircleBorder(),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         type: BottomNavigationBarType.fixed,
         elevation: 0,
-        backgroundColor: colors.surfaceContainerHighest,
+        backgroundColor: colors.surface,
         selectedItemColor: colors.primary,
         unselectedItemColor: colors.onSurfaceVariant,
         selectedLabelStyle: text.labelSmall,
@@ -175,8 +197,9 @@ abstract final class AppTheme {
       tabBarTheme: TabBarThemeData(
         indicatorSize: TabBarIndicatorSize.tab,
         indicatorColor: colors.primary,
-        labelColor: colors.onSurface,
+        labelColor: colors.primary,
         unselectedLabelColor: colors.onSurfaceVariant,
+        dividerColor: colors.outlineVariant,
         labelStyle: text.labelLarge,
       ),
     );
