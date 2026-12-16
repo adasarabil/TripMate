@@ -84,7 +84,8 @@ class _NearbyScreenState extends State<NearbyScreen> {
     final args = widget.args;
     final tripStore = context.watch<TripStore>();
     final trip = tripStore.byId(args.tripId);
-    if (trip == null && (tripStore.isLoading || tripStore.errorMessage != null)) {
+    if (trip == null &&
+        (tripStore.isLoading || tripStore.errorMessage != null)) {
       return Scaffold(
         appBar: AppBar(title: const Text('Nearby')),
         body: AsyncStateView(
@@ -141,15 +142,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 ),
               )
             else ...[
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.hotel_outlined),
-                  title: Text(stop.hotelName),
-                  subtitle: stop.hotelAddress.isEmpty
-                      ? null
-                      : Text(stop.hotelAddress),
-                ),
-              ),
+              HotelSummary(stop: stop, showDates: false),
               const SizedBox(height: AppSpacing.md),
               PlaceTypeFilter(
                 selected: _type,
@@ -225,12 +218,7 @@ class _NearbyCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                place.type == PlaceType.food
-                    ? Icons.restaurant_outlined
-                    : Icons.local_activity_outlined,
-                size: 20,
-              ),
+              Icon(placeTypeIcon(place.type), size: 20),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
@@ -243,28 +231,35 @@ class _NearbyCard extends StatelessWidget {
                     ),
                     if (logged != null)
                       Text(
-                        '${'★' * logged.rating} logged'
+                        '${ratingStars(logged.rating)} logged'
                         '${author == null || author.isEmpty ? '' : ' by $author'}',
                         style: meta,
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.xs),
+                        child: Tooltip(
+                          message: 'Log ${place.name}',
+                          child: TextButton.icon(
+                            onPressed: onLog,
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(0, 32),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('Log this place'),
+                          ),
+                        ),
                       ),
                   ],
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    DiscoverFormat.distance(place.distanceMeters),
-                    style: theme.textTheme.labelLarge,
-                  ),
-                  if (logged == null)
-                    IconButton(
-                      tooltip: 'Log ${place.name}',
-                      icon: const Icon(Icons.add_comment_outlined, size: 20),
-                      onPressed: onLog,
-                    ),
-                ],
+              Text(
+                DiscoverFormat.distance(place.distanceMeters),
+                style: theme.textTheme.labelLarge,
               ),
             ],
           ),

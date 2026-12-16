@@ -80,7 +80,8 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   Widget build(BuildContext context) {
     final tripStore = context.watch<TripStore>();
     final trip = tripStore.byId(_tripId);
-    if (trip == null && (tripStore.isLoading || tripStore.errorMessage != null)) {
+    if (trip == null &&
+        (tripStore.isLoading || tripStore.errorMessage != null)) {
       return Scaffold(
         appBar: AppBar(title: const Text('Itinerary')),
         body: AsyncStateView(
@@ -128,7 +129,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
             96,
           ),
           children: [
-            _HotelBox(stop: stop),
+            HotelSummary(stop: stop),
             const SizedBox(height: AppSpacing.lg),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -194,51 +195,6 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           onPressed: () => _addActivity(selected),
           child: const Icon(Icons.add),
         ),
-      ),
-    );
-  }
-}
-
-class _HotelBox extends StatelessWidget {
-  const _HotelBox({required this.stop});
-
-  final CityStop stop;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final meta = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.hotel_outlined, size: 20),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  stop.hotelName.isEmpty ? 'No hotel yet' : stop.hotelName,
-                  style: theme.textTheme.titleSmall,
-                ),
-                if (stop.hotelAddress.isNotEmpty)
-                  Text(stop.hotelAddress, style: meta),
-                Text(
-                  DiscoverFormat.dateRange(stop.arrival, stop.departure),
-                  style: meta,
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

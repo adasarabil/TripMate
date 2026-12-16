@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/models.dart';
 import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
-import '../../ui/app_widgets.dart';
 
 abstract final class DiscoverFormat {
   static const _months = [
@@ -93,43 +92,114 @@ class PlaceTypeFilter extends StatelessWidget {
   }
 }
 
-class PlaceThumb extends StatelessWidget {
-  const PlaceThumb({super.key, this.imageUrl, this.size = 56});
+IconData placeTypeIcon(PlaceType type) => type == PlaceType.food
+    ? Icons.restaurant_outlined
+    : Icons.local_activity_outlined;
 
+/// A rating as five stars, for example `★★★★☆` for 4.
+String ratingStars(int rating) {
+  final filled = rating.clamp(0, 5);
+  return '${'★' * filled}${'☆' * (5 - filled)}';
+}
+
+/// Square picture for a place. Without a photo it shows the place type icon
+/// instead of an empty or broken image.
+class PlaceThumb extends StatelessWidget {
+  const PlaceThumb({
+    super.key,
+    required this.type,
+    this.imageUrl,
+    this.size = 56,
+  });
+
+  final PlaceType type;
   final String? imageUrl;
   final double size;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final url = imageUrl;
-    final fallback = Image.asset(AppAssets.imageFallback, fit: BoxFit.cover);
+    final placeholder = ColoredBox(
+      color: colors.surfaceContainerHighest,
+      child: Center(
+        child: Icon(
+          placeTypeIcon(type),
+          size: size * 0.4,
+          color: colors.onSurfaceVariant,
+        ),
+      ),
+    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(5),
       child: SizedBox.square(
         dimension: size,
-        child: AspectRatio(
-          aspectRatio: 1,
-          child: url == null
-              ? fallback
-              : Image.network(
-                  url,
-                  fit: BoxFit.cover,
-                  loadingBuilder: (context, child, progress) => progress == null
-                      ? child
-                      : ColoredBox(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          child: const Center(
-                            child: SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
+        child: url == null || url.isEmpty
+            ? placeholder
+            : Image.network(
+                url,
+                fit: BoxFit.cover,
+                loadingBuilder: (context, child, progress) => progress == null
+                    ? child
+                    : ColoredBox(
+                        color: colors.surfaceContainerHighest,
+                        child: const Center(
+                          child: SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           ),
                         ),
-                  errorBuilder: (context, error, stackTrace) => fallback,
+                      ),
+                errorBuilder: (context, error, stackTrace) => placeholder,
+              ),
+      ),
+    );
+  }
+}
+
+/// Grey box with the hotel of a city stop, used on Itinerary and Nearby.
+class HotelSummary extends StatelessWidget {
+  const HotelSummary({super.key, required this.stop, this.showDates = true});
+
+  final CityStop stop;
+  final bool showDates;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final meta = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.hotel_outlined, size: 20),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  stop.hotelName.isEmpty ? 'No hotel yet' : stop.hotelName,
+                  style: theme.textTheme.titleSmall,
                 ),
-        ),
+                if (stop.hotelAddress.isNotEmpty)
+                  Text(stop.hotelAddress, style: meta),
+                if (showDates)
+                  Text(
+                    DiscoverFormat.dateRange(stop.arrival, stop.departure),
+                    style: meta,
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

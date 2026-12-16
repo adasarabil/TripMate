@@ -153,7 +153,7 @@ class _PlacesTabState extends State<PlacesTab> {
               arguments: CityStopArgs(trip.id, stop.id),
             ),
             icon: const Icon(Icons.near_me_outlined),
-            label: const Text('Nearby my hotel'),
+            label: const Text('Nearby places'),
           ),
           const SizedBox(height: AppSpacing.lg),
           AsyncStateView(
@@ -221,7 +221,7 @@ class _PlaceLogCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PlaceThumb(imageUrl: log.imageUrl),
+              PlaceThumb(type: log.type, imageUrl: log.imageUrl),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
@@ -237,8 +237,7 @@ class _PlaceLogCard extends StatelessWidget {
                       label: '${log.type.label}, ${log.rating} of 5 stars',
                       excludeSemantics: true,
                       child: Text(
-                        '${log.type.label} · '
-                        '${'★' * log.rating}${'☆' * (5 - log.rating)}',
+                        '${log.type.label} · ${ratingStars(log.rating)}',
                         style: meta,
                       ),
                     ),
