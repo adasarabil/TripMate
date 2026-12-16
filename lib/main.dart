@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import 'app/step22_routes.dart';
 import 'data/auth_provider.dart';
+import 'data/connection_store.dart';
 import 'data/expense_store.dart';
 import 'data/group_store.dart';
 import 'data/places_store.dart';
@@ -14,6 +16,7 @@ import 'data/user_store.dart';
 import 'firebase_options.dart';
 import 'models/app_user.dart';
 import 'services/auth_service.dart';
+import 'services/connection_service.dart';
 import 'services/expense_service.dart';
 import 'services/group_service.dart';
 import 'services/in_memory_auth_service.dart';
@@ -28,10 +31,18 @@ import 'services/seed_service.dart';
 import 'services/trip_service.dart';
 import 'services/user_service.dart';
 import 'ui/app_theme.dart';
+import 'ui/offline_banner.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // Keep a local copy of the data so screens still open without a
+  // connection; writes made offline are queued and sent later. This must be
+  // set before the first Firestore call.
+  FirebaseFirestore.instance.settings = const Settings(
+    persistenceEnabled: true,
+    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+  );
 
   final preferencesService = SharedPrefsPreferencesService();
   final settingsProvider = SettingsProvider(preferencesService);
@@ -61,6 +72,9 @@ Future<void> main() async {
     service: FirestoreExpenseService(),
     userStore: userStore,
   );
+  final connectionStore = ConnectionStore(
+    service: FirestoreConnectionService(),
+  );
 
   runApp(
     TripMateApp(
@@ -74,6 +88,7 @@ Future<void> main() async {
       groupStore: groupStore,
       placesStore: placesStore,
       expenseStore: expenseStore,
+      connectionStore: connectionStore,
     ),
   );
 }
@@ -95,6 +110,8 @@ class TripMateApp extends StatelessWidget {
     this.placesService,
     this.expenseStore,
     this.expenseService,
+    this.connectionStore,
+    this.connectionService,
     this.initialRoute = AppRoute.welcome,
     this.navigatorKey,
   });
@@ -113,6 +130,8 @@ class TripMateApp extends StatelessWidget {
   final PlacesService? placesService;
   final ExpenseStore? expenseStore;
   final ExpenseService? expenseService;
+  final ConnectionStore? connectionStore;
+  final ConnectionService? connectionService;
   final String initialRoute;
   final GlobalKey<NavigatorState>? navigatorKey;
 
@@ -201,6 +220,14 @@ class TripMateApp extends StatelessWidget {
               userStore: context.read<UserStore>(),
             ),
           ),
+        if (connectionStore != null)
+          ChangeNotifierProvider<ConnectionStore>.value(value: connectionStore!)
+        else
+          ChangeNotifierProvider<ConnectionStore>(
+            create: (_) => ConnectionStore(
+              service: connectionService ?? InMemoryConnectionService(),
+            ),
+          ),
       ],
       builder: (context, _) {
         final themeMode = context.select(
@@ -221,6 +248,8 @@ class TripMateApp extends StatelessWidget {
               navigatorKey: navigatorKey,
               initialRoute: initialRoute,
               onGenerateRoute: AppRoute.generate,
+              builder: (context, child) =>
+                  OfflineBanner(child: child ?? const SizedBox.shrink()),
             ),
           ),
         );
@@ -229,7 +258,7 @@ class TripMateApp extends StatelessWidget {
   }
 }
 
-/// Keeps [GroupStore], [TripStore], and [UserStore] synchronized with the
+/// Keeps [GroupStore], [TripStore], [UserStore], and [ConnectionStore] synchronized with the
 /// signed-in user in [AuthProvider] without mutating stores during `build`.
 class _SessionBinder extends StatefulWidget {
   const _SessionBinder({required this.child});
@@ -259,6 +288,7 @@ class _SessionBinderState extends State<_SessionBinder> {
       _seededUserKey = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        context.read<ConnectionStore>().clear();
         context.read<ExpenseStore>().clear();
         context.read<PlacesStore>().clear();
         context.read<TripStore>().clear();
@@ -277,6 +307,7 @@ class _SessionBinderState extends State<_SessionBinder> {
       }
       context.read<GroupStore>().bindUser(uid);
       context.read<TripStore>().bindUser(uid);
+      context.read<ConnectionStore>().bindUser(uid);
     });
   }
 

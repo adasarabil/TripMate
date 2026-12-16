@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:tripmate/app/step22_routes.dart';
 import 'package:tripmate/data/auth_provider.dart';
+import 'package:tripmate/data/connection_store.dart';
 import 'package:tripmate/data/expense_store.dart';
 import 'package:tripmate/data/group_store.dart';
 import 'package:tripmate/data/places_store.dart';
@@ -9,6 +10,7 @@ import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/data/user_store.dart';
 import 'package:tripmate/main.dart';
 import 'package:tripmate/services/auth_service.dart';
+import 'package:tripmate/services/connection_service.dart';
 import 'package:tripmate/services/expense_service.dart';
 import 'package:tripmate/services/group_service.dart';
 import 'package:tripmate/services/in_memory_auth_service.dart';
@@ -18,6 +20,7 @@ import 'package:tripmate/services/trip_service.dart';
 import 'package:tripmate/services/user_service.dart';
 
 import 'fake_auth_service.dart';
+import 'fake_connection_service.dart';
 import 'fake_expense_service.dart';
 import 'fake_group_service.dart';
 import 'fake_places_service.dart';
@@ -43,6 +46,8 @@ Widget buildTestApp({
   PlacesService? placesService,
   ExpenseStore? expenseStore,
   ExpenseService? expenseService,
+  ConnectionStore? connectionStore,
+  ConnectionService? connectionService,
   String initialRoute = AppRoute.welcome,
   GlobalKey<NavigatorState>? navigatorKey,
 }) {
@@ -70,6 +75,8 @@ Widget buildTestApp({
     placesService: placesService ?? FakePlacesService.seeded(),
     expenseStore: expenseStore,
     expenseService: expenseService ?? FakeExpenseService.seeded(),
+    connectionStore: connectionStore,
+    connectionService: connectionService ?? FakeConnectionService(),
     initialRoute: initialRoute,
     navigatorKey: navigatorKey,
   );
