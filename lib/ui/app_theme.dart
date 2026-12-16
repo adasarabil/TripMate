@@ -44,6 +44,14 @@ abstract final class AppTheme {
           ? const Color(0xFF4B4B4B)
           : const Color(0xFFD6D6D6),
       error: isDark ? const Color(0xFFFFB4A9) : AppColors.error,
+      // The seed adds a blue-green tint here; keep selections grey to match
+      // the rest of the theme.
+      secondaryContainer: isDark
+          ? const Color(0xFF3A3A3A)
+          : const Color(0xFFE3E3E3),
+      onSecondaryContainer: isDark
+          ? const Color(0xFFF2F2F2)
+          : AppColors.charcoal,
     );
     final base = ThemeData(
       colorScheme: colors,
@@ -137,6 +145,16 @@ abstract final class AppTheme {
         style: ButtonStyle(
           visualDensity: VisualDensity.compact,
           side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? colors.primary
+                : Colors.transparent,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? colors.onPrimary
+                : colors.onSurface,
+          ),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
