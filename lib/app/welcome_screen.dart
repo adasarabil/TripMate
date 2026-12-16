@@ -52,11 +52,8 @@ class WelcomeScreen extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xl),
                     AspectRatio(
                       aspectRatio: 350 / 230,
-                      child: DecoratedBox(
-                        position: DecorationPosition.foreground,
-                        decoration: BoxDecoration(
-                          border: Border.all(color: theme.colorScheme.outline),
-                        ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
                         child: const AppImage(asset: AppAssets.welcome),
                       ),
                     ),
