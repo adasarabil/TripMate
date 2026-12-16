@@ -120,6 +120,39 @@ void main() {
     expect(find.text('Gelato'), findsNothing);
   });
 
+  testWidgets('Editing an activity saves the new title and day', (
+    tester,
+  ) async {
+    final places = await _open(
+      tester,
+      AppRoute.itinerary,
+      const CityStopArgs(_trip, 'rome'),
+    );
+
+    await _tap(tester, find.byTooltip('Edit Colosseum tour'));
+    expect(find.text('Edit Activity'), findsOneWidget);
+    final title = tester.widget<TextFormField>(
+      find.byKey(const Key('activity-title')),
+    );
+    expect(title.controller!.text, 'Colosseum tour');
+
+    await tester.enterText(
+      find.byKey(const Key('activity-title')),
+      'Colosseum night tour',
+    );
+    await _tap(tester, find.byType(DropdownButtonFormField<DateTime>));
+    await _tap(tester, find.text('Day 2 · 13 Jul').last);
+    await _tap(tester, _filled('Save Changes'));
+
+    expect(find.text('Edit Activity'), findsNothing);
+    expect(find.text('Activity updated.'), findsOneWidget);
+    expect(find.text('Colosseum night tour'), findsOneWidget);
+    final day2 = places.activitiesFor(_trip, 'rome', DateTime(2027, 7, 13));
+    expect(day2.map((a) => a.title), contains('Colosseum night tour'));
+    final day1 = places.activitiesFor(_trip, 'rome', DateTime(2027, 7, 12));
+    expect(day1.map((a) => a.title), isNot(contains('Colosseum tour')));
+  });
+
   testWidgets('Places tab filters, logs and removes a place', (tester) async {
     final places = await _open(tester, AppRoute.tripDetail, _trip);
 
@@ -408,7 +441,8 @@ void main() {
             ChangeNotifierProvider(create: (_) => TripStore()),
             ChangeNotifierProvider(create: (_) => GroupStore()),
             ChangeNotifierProvider(
-              create: (_) => PlacesStore(service: service, userStore: userStore),
+              create: (_) =>
+                  PlacesStore(service: service, userStore: userStore),
             ),
             ChangeNotifierProvider(create: (_) => ExpenseStore()),
           ],

@@ -27,10 +27,20 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
   var _submitted = false;
   var _saving = false;
 
+  bool get _isEditing => widget.args.activity != null;
+
   @override
   void initState() {
     super.initState();
     _day = DateUtils.dateOnly(widget.args.day);
+    final existing = widget.args.activity;
+    if (existing != null) {
+      _time = TimeOfDay.fromDateTime(existing.start);
+      _timeText.text = DiscoverFormat.time(existing.start);
+      _title.text = existing.title;
+      _location.text = existing.location ?? '';
+      _note.text = existing.note ?? '';
+    }
   }
 
   @override
@@ -66,17 +76,34 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
 
     setState(() => _saving = true);
     final store = context.read<PlacesStore>();
+    final start = DateTime(
+      day.year,
+      day.month,
+      day.day,
+      time.hour,
+      time.minute,
+    );
+    final existing = widget.args.activity;
     final saved = await runWithFeedback(
       context,
-      () => store.addActivity(
-        tripId: widget.args.tripId,
-        stopId: widget.args.stopId,
-        start: DateTime(day.year, day.month, day.day, time.hour, time.minute),
-        title: _title.text,
-        location: _location.text,
-        note: _note.text,
-      ),
-      success: 'Activity added.',
+      () => existing == null
+          ? store.addActivity(
+              tripId: widget.args.tripId,
+              stopId: widget.args.stopId,
+              start: start,
+              title: _title.text,
+              location: _location.text,
+              note: _note.text,
+            )
+          : store.updateActivity(
+              existing.copyWith(
+                start: start,
+                title: _title.text,
+                location: _location.text,
+                note: _note.text,
+              ),
+            ),
+      success: existing == null ? 'Activity added.' : 'Activity updated.',
     );
     if (!mounted) return;
     if (!saved) {
@@ -103,7 +130,9 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Activity')),
+      appBar: AppBar(
+        title: Text(_isEditing ? 'Edit Activity' : 'Add Activity'),
+      ),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -228,10 +257,10 @@ class _AddActivityScreenState extends State<AddActivityScreen> {
                               ),
                             ),
                             const SizedBox(width: AppSpacing.sm),
-                            const Text('Adding...'),
+                            Text(_isEditing ? 'Saving...' : 'Adding...'),
                           ],
                         )
-                      : const Text('Add to Itinerary'),
+                      : Text(_isEditing ? 'Save Changes' : 'Add to Itinerary'),
                 ),
               ],
             ),
