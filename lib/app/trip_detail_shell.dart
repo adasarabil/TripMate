@@ -7,6 +7,7 @@ import '../data/trip_store.dart';
 import '../features/checklist/trip_checklist_screen.dart' as checklist;
 import '../features/discover/step22_discover.dart' as discover;
 import '../features/expenses/step22_expenses.dart' as expenses;
+import '../features/polls/trip_polls_screen.dart' as polls;
 import '../features/trips/step22_trips.dart' as trips;
 import '../ui/app_theme.dart';
 import '../ui/async_state_view.dart';
@@ -94,6 +95,15 @@ class _TripDetailShellState extends State<TripDetailShell> {
                     ),
                   ),
                   child: const Text('Checklist'),
+                ),
+                PopupMenuItem<void>(
+                  onTap: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => polls.tripPollsScreen(tripId),
+                    ),
+                  ),
+                  child: const Text('Polls'),
                 ),
                 PopupMenuItem<void>(
                   onTap: () async {
