@@ -95,8 +95,23 @@ service cloud.firestore {
     //   - place_logs/{logId}
     //   - expenses/{expenseId}
     //   - settlement_state/{docId}
+    //   - checklist/{itemId}
     // Access: Requires parent trips/{tripId} to exist and request.auth.uid
     //         to be listed in parent trip.memberIds.
+    //
+    // Subcollection: trips/{tripId}/checklist
+    // Document ID: {itemId}
+    // Access: Trip members can read, add, tick and remove items. New items
+    //         are created in the author's own name; id, tripId, createdBy
+    //         and createdAt never change.
+    // Fields:
+    //   - id: string (required, must equal {itemId})
+    //   - tripId: string (required, must equal {tripId})
+    //   - title: string (required, 1..120 chars)
+    //   - createdBy: string (required, 1..128 chars)
+    //   - assigneeId: string | null (optional, <= 128 chars)
+    //   - done: bool (required)
+    //   - createdAt: timestamp | ISO-8601 string | null (optional, immutable)
     //
     // Collection: nearby_places
     // Document ID: {placeId}
@@ -645,6 +660,27 @@ service cloud.firestore {
         isValidList(data.paidKeys, 0, 500);
     }
 
+    function isValidChecklistItem(data, tripId, itemId) {
+      return isValidBoundedString(itemId, 1, 128) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'tripId',
+          'title',
+          'createdBy',
+          'assigneeId',
+          'done',
+          'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['id', 'tripId', 'title', 'createdBy', 'done']) &&
+        data.id == itemId &&
+        data.tripId == tripId &&
+        isValidBoundedString(data.title, 1, 120) &&
+        isValidBoundedString(data.createdBy, 1, 128) &&
+        isValidNullableString(data, 'assigneeId', 128) &&
+        data.done is bool &&
+        isValidNullableTimestampOrDateString(data, 'createdAt');
+    }
+
     function isValidNearbyPlace(data, placeId) {
       return isValidBoundedString(placeId, 1, 128) &&
         hasOnlyAllowedFields(data, [
@@ -792,6 +828,18 @@ service cloud.firestore {
           isValidSettlementState(request.resource.data, docId);
         allow update: if isTripMemberById(tripId) &&
           isValidSettlementState(request.resource.data, docId);
+        allow delete: if isTripMemberById(tripId);
+      }
+
+      match /checklist/{itemId} {
+        allow read: if isTripMemberById(tripId);
+        allow create: if isTripMemberById(tripId) &&
+          request.resource.data.createdBy == request.auth.uid &&
+          isValidChecklistItem(request.resource.data, tripId, itemId);
+        allow update: if isTripMemberById(tripId) &&
+          areImmutableFieldsUnchanged(['id', 'tripId', 'createdBy']) &&
+          isOptionalFieldUnchanged('createdAt') &&
+          isValidChecklistItem(request.resource.data, tripId, itemId);
         allow delete: if isTripMemberById(tripId);
       }
     }
