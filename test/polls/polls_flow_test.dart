@@ -44,7 +44,6 @@ Future<void> _openPolls(WidgetTester tester, FakePollService service) async {
   await tester.enterText(find.byKey(const Key('auth-password')), 'tripmate123');
   await _tap(tester, _filled('Log In'));
   await _tap(tester, find.text('Interrail Summer'));
-  await _tap(tester, find.byTooltip('Trip options'));
   await _tap(tester, find.text('Polls'));
 }
 

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/trip.dart';
 import 'app_widgets.dart';
 
 /// Cover for a trip: the trip's photo when it has one, otherwise a colour
@@ -96,5 +97,29 @@ class TripCover extends StatelessWidget {
       child = gradient;
     }
     return ClipRRect(borderRadius: BorderRadius.circular(radius), child: child);
+  }
+}
+
+/// Full-width trip artwork shared by the featured card and detail header.
+class TripPhoto extends StatelessWidget {
+  const TripPhoto({super.key, required this.trip});
+  final Trip trip;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasRome = trip.stops.any(
+      (stop) => const {'rome', 'roma'}.contains(stop.name.trim().toLowerCase()),
+    );
+    final asset = trip.coverAsset;
+    final photo = AppImage(
+      imageUrl: trip.imageUrl,
+      asset: asset != null && asset.isNotEmpty && asset != AppAssets.tripCover
+          ? asset
+          : hasRome
+          ? 'assets/images/trip-rome.jpg'
+          : 'assets/images/trip-flight.jpg',
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return photo;
+    return Hero(tag: 'trip-photo-${trip.id}', child: photo);
   }
 }

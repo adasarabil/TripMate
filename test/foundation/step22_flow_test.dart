@@ -163,12 +163,16 @@ void main() {
     'card removal honors Cancel and updates the correct trip on Confirm',
     (tester) async {
       await _openTrips(tester);
-      await _tap(tester, find.byTooltip('Remove Weekend in Izmir'));
+      await tester.tap(find.byTooltip('Options for Weekend in Izmir'));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Remove'));
       await _tap(tester, find.text('Cancel'));
       expect(find.text('Weekend in Izmir'), findsOneWidget);
       expect(find.text('2 upcoming trips'), findsOneWidget);
 
-      await _tap(tester, find.byTooltip('Remove Weekend in Izmir'));
+      await tester.tap(find.byTooltip('Options for Weekend in Izmir'));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Remove'));
       await _tap(tester, _filled('Confirm'));
       expect(find.text('Weekend in Izmir'), findsNothing);
       expect(find.text('Interrail Summer'), findsOneWidget);
@@ -186,6 +190,12 @@ void main() {
       expect(find.text('Florence'), findsOneWidget);
       expect(find.byType(BottomNavigationBar), findsNothing);
 
+      await tester.drag(
+        find.byType(ReorderableListView),
+        const Offset(0, -240),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Expenses').hitTestable(), findsOneWidget);
       await _tap(tester, find.text('Expenses'));
       _navigator(tester)
           .pushNamed<void>(AppRoute.addExpense, arguments: 'interrail-summer');

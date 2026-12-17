@@ -112,10 +112,12 @@ void main() {
     final vatican = tester.getTopLeft(find.text('Vatican Museums')).dy;
     expect(gelato, lessThan(vatican));
 
-    await _tap(tester, find.byTooltip('Remove Gelato'));
+    await _tap(tester, find.byTooltip('Options for Gelato'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, find.text('Cancel'));
     expect(find.text('Gelato'), findsOneWidget);
-    await _tap(tester, find.byTooltip('Remove Gelato'));
+    await _tap(tester, find.byTooltip('Options for Gelato'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('Gelato'), findsNothing);
   });
@@ -129,7 +131,8 @@ void main() {
       const CityStopArgs(_trip, 'rome'),
     );
 
-    await _tap(tester, find.byTooltip('Edit Colosseum tour'));
+    await _tap(tester, find.byTooltip('Options for Colosseum tour'));
+    await _tap(tester, find.text('Edit'));
     expect(find.text('Edit Activity'), findsOneWidget);
     final title = tester.widget<TextFormField>(
       find.byKey(const Key('activity-title')),
@@ -186,7 +189,8 @@ void main() {
     expect(find.text('Colosseum'), findsOneWidget);
     expect(places.logCountForTrips({_trip}), count + 1);
 
-    await _tap(tester, find.byTooltip('Remove Pantheon'));
+    await _tap(tester, find.byTooltip('Options for Pantheon'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('Pantheon'), findsNothing);
     expect(find.text('Place log removed.'), findsOneWidget);
@@ -199,7 +203,8 @@ void main() {
     final places = await _open(tester, AppRoute.tripDetail, _trip);
     await _tap(tester, find.text('Places'));
 
-    await _tap(tester, find.byTooltip('Edit Da Enzo al 29'));
+    await _tap(tester, find.byTooltip('Options for Da Enzo al 29'));
+    await _tap(tester, find.text('Edit'));
     expect(find.text('Edit Place Log'), findsOneWidget);
     final name = tester.widget<TextFormField>(
       find.byKey(const Key('log-name')),

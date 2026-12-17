@@ -104,11 +104,13 @@ void main() {
     tester,
   ) async {
     await _openGroups(tester);
-    await _tap(tester, find.byTooltip('Leave Weekend Izmir'));
+    await _tap(tester, find.byTooltip('Options for Weekend Izmir'));
+    await _tap(tester, find.text('Leave'));
     await _tap(tester, find.text('Cancel'));
     expect(find.text('Weekend Izmir'), findsOneWidget);
 
-    await _tap(tester, find.byTooltip('Leave Weekend Izmir'));
+    await _tap(tester, find.byTooltip('Options for Weekend Izmir'));
+    await _tap(tester, find.text('Leave'));
     await _tap(tester, _filled('Leave'));
     expect(find.text('Weekend Izmir'), findsNothing);
     final store = _ctx(tester).read<GroupStore>();
@@ -241,9 +243,10 @@ void main() {
     expect(find.text('MEMBERS (6)'), findsOneWidget);
     expect(find.text('@demoelif'), findsOneWidget);
 
-    // Ada owns the group: no X on her own row, X on the others.
-    expect(find.byTooltip('Remove Ada Derviş Sarabil'), findsNothing);
-    await _tap(tester, find.byTooltip('Remove Elif'));
+    // Ada owns the group: only other members have an options menu.
+    expect(find.byTooltip('Options for Ada Derviş Sarabil'), findsNothing);
+    await _tap(tester, find.byTooltip('Options for Elif'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('MEMBERS (5)'), findsOneWidget);
     expect(find.text('@demoelif'), findsNothing);
@@ -252,7 +255,8 @@ void main() {
     expect(find.text('Florence'), findsWidgets);
     await _tap(tester, find.byType(BackButton));
 
-    await _tap(tester, find.byTooltip('Remove Interrail Summer'));
+    await _tap(tester, find.byTooltip('Options for Interrail Summer'));
+    await _tap(tester, find.text('Remove'));
     expect(find.textContaining('also removed from My Trips'), findsOneWidget);
     await _tap(tester, _filled('Confirm'));
     expect(find.text('No trips for this group yet.'), findsOneWidget);
@@ -378,7 +382,8 @@ void main() {
     expect(find.text('Remove the trips first'), findsOneWidget);
     await _tap(tester, _filled('OK'));
 
-    await _tap(tester, find.byTooltip('Remove Interrail Summer'));
+    await _tap(tester, find.byTooltip('Options for Interrail Summer'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, _filled('Confirm'));
     await _tap(tester, find.byTooltip('Group options'));
     await _tap(tester, find.text('Delete group'));

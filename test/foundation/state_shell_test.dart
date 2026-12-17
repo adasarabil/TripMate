@@ -9,6 +9,7 @@ import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/models/models.dart';
 import 'package:tripmate/services/service_exception.dart';
 import 'package:tripmate/ui/async_state_view.dart';
+import 'package:tripmate/ui/list_skeleton.dart';
 
 import '../helpers/fake_auth_service.dart';
 import '../helpers/fake_group_service.dart';
@@ -146,7 +147,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(ListSkeleton), findsOneWidget);
 
       tripCompleter.complete(const []);
       await tester.pumpAndSettle();

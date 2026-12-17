@@ -8,6 +8,9 @@ import '../../models/models.dart';
 import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/item_menu.dart';
+import '../../ui/list_skeleton.dart';
+import '../../ui/pressable_card.dart';
 import 'groups_common.dart';
 
 /// 18 · My Groups, the Groups root tab.
@@ -36,16 +39,6 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
     AppRoute.groupDetail,
     arguments: groupId,
   );
-
-  Future<void> _createGroup() => _guard(() async {
-    final groupId = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => const CreateGroupSheet(),
-    );
-    if (groupId != null && mounted) _openDetail(groupId);
-  });
 
   Future<void> _joinGroup() => _guard(() async {
     final groupId = await Navigator.pushNamed<String>(
@@ -90,10 +83,11 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
           AppSpacing.page,
           AppSpacing.lg,
           AppSpacing.page,
-          88,
+          AppSpacing.lg,
         ),
         children: [
           AsyncStateView(
+            loadingPlaceholder: const ListSkeleton(),
             isLoading: groupStore.isLoading,
             errorMessage: groupStore.errorMessage,
             isEmpty: groups.isEmpty,
@@ -124,14 +118,6 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
           ),
         ],
       ),
-      floatingActionButton: SizedBox.square(
-        dimension: 48,
-        child: FloatingActionButton(
-          tooltip: 'Create Group',
-          onPressed: _createGroup,
-          child: const Icon(Icons.add),
-        ),
-      ),
     );
   }
 }
@@ -155,8 +141,7 @@ class _GroupCard extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
+      child: PressableCard(
         child: Row(
           children: [
             Expanded(
@@ -193,11 +178,7 @@ class _GroupCard extends StatelessWidget {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Leave ${group.name}',
-              onPressed: onLeave,
-              icon: const Icon(Icons.close, size: 16),
-            ),
+            ItemMenu(name: group.name, onRemove: onLeave, leaveGroup: true),
           ],
         ),
       ),

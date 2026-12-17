@@ -106,12 +106,23 @@ class TripBudgetCard extends StatelessWidget {
                     value: '${(spentMinor * 100 / budget).round()}%',
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        key: const Key('budget-bar'),
-                        value: (spentMinor / budget).clamp(0.0, 1.0),
-                        minHeight: 8,
-                        color: barColor,
-                        backgroundColor: colors.surfaceContainerHighest,
+                      child: TweenAnimationBuilder<double>(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 380),
+                        curve: Curves.easeOutCubic,
+                        tween: Tween(
+                          begin: 0,
+                          end: (spentMinor / budget).clamp(0.0, 1.0),
+                        ),
+                        builder: (context, progress, _) =>
+                            LinearProgressIndicator(
+                              key: const Key('budget-bar'),
+                              value: progress,
+                              minHeight: 8,
+                              color: barColor,
+                              backgroundColor: colors.surfaceContainerHighest,
+                            ),
                       ),
                     ),
                   ),

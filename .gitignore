@@ -44,7 +44,8 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Firebase service account credentials and debug logs (never commit)
+# Firebase service account credentials, local cache, and debug logs (never commit)
+.firebase/
 *-firebase-adminsdk-*.json
 firebase-debug.log
 firebase-debug.*.log

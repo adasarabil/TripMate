@@ -7,6 +7,7 @@ import '../../data/trip_store.dart';
 import '../../models/models.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/item_menu.dart';
 import 'discover_common.dart';
 
 class ItineraryScreen extends StatefulWidget {
@@ -263,15 +264,10 @@ class _ActivityCard extends StatelessWidget {
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: 'Edit ${activity.title}',
-                onPressed: onEdit,
-                icon: const Icon(Icons.edit_outlined, size: 16),
-              ),
-              IconButton(
-                tooltip: 'Remove ${activity.title}',
-                onPressed: onRemove,
-                icon: const Icon(Icons.close, size: 16),
+              ItemMenu(
+                name: activity.title,
+                onRemove: onRemove,
+                onEdit: onEdit,
               ),
             ],
           ),

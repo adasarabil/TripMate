@@ -11,6 +11,7 @@ import '../../services/service_lookup.dart';
 import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/item_menu.dart';
 import '../expenses/expenses_common.dart';
 import '../trips/trip_format.dart';
 
@@ -170,13 +171,9 @@ class _ChecklistViewState extends State<_ChecklistView> {
     if (trip == null) {
       return const UnavailableScreen(message: 'This trip could not be found.');
     }
-    final userId = context.select(
-      (AuthProvider auth) => auth.currentUid ?? '',
-    );
+    final userId = context.select((AuthProvider auth) => auth.currentUid ?? '');
     final store = context.watch<ChecklistStore>();
-    final items = _filter == _Filter.all
-        ? store.items
-        : store.itemsFor(userId);
+    final items = _filter == _Filter.all ? store.items : store.itemsFor(userId);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Checklist')),
@@ -341,16 +338,7 @@ class _ItemTile extends StatelessWidget {
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'Edit ${item.title}',
-            onPressed: onEdit,
-            icon: const Icon(Icons.edit_outlined, size: 18),
-          ),
-          IconButton(
-            tooltip: 'Remove ${item.title}',
-            onPressed: onRemove,
-            icon: const Icon(Icons.close, size: 18),
-          ),
+          ItemMenu(name: item.title, onRemove: onRemove, onEdit: onEdit),
         ],
       ),
     );
@@ -414,9 +402,8 @@ class _ItemDialogState extends State<_ItemDialog> {
                 labelText: 'Item',
                 hintText: 'Passport',
               ),
-              validator: (text) => (text ?? '').trim().isEmpty
-                  ? 'Please enter an item'
-                  : null,
+              validator: (text) =>
+                  (text ?? '').trim().isEmpty ? 'Please enter an item' : null,
             ),
             const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<String?>(

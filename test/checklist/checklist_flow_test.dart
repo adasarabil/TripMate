@@ -41,7 +41,6 @@ Future<void> _openChecklist(
   await tester.enterText(find.byKey(const Key('auth-password')), 'tripmate123');
   await _tap(tester, _filled('Log In'));
   await _tap(tester, find.text('Interrail Summer'));
-  await _tap(tester, find.byTooltip('Trip options'));
   await _tap(tester, find.text('Checklist'));
 }
 
@@ -74,7 +73,10 @@ void main() {
     await _tap(tester, _filled('Save'));
     expect(find.text('Please enter an item'), findsOneWidget);
 
-    await tester.enterText(find.byKey(const Key('checklist-title')), 'Sunscreen');
+    await tester.enterText(
+      find.byKey(const Key('checklist-title')),
+      'Sunscreen',
+    );
     await _tap(tester, find.byKey(const Key('checklist-assignee')));
     await _tap(tester, find.text('Naz').last);
     await _tap(tester, _filled('Save'));
@@ -103,7 +105,8 @@ void main() {
     final service = FakeChecklistService.seeded();
     await _openChecklist(tester, service);
 
-    await _tap(tester, find.byTooltip('Edit EU plug adapter'));
+    await _tap(tester, find.byTooltip('Options for EU plug adapter'));
+    await _tap(tester, find.text('Edit'));
     expect(find.text('Edit item'), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('checklist-title')),
@@ -113,11 +116,13 @@ void main() {
     expect(find.text('Item updated.'), findsOneWidget);
     expect(find.text('UK plug adapter'), findsOneWidget);
 
-    await _tap(tester, find.byTooltip('Remove UK plug adapter'));
+    await _tap(tester, find.byTooltip('Options for UK plug adapter'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, find.text('Cancel'));
     expect(find.text('UK plug adapter'), findsOneWidget);
 
-    await _tap(tester, find.byTooltip('Remove UK plug adapter'));
+    await _tap(tester, find.byTooltip('Options for UK plug adapter'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('Item removed.'), findsOneWidget);
     expect(find.text('UK plug adapter'), findsNothing);

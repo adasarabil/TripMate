@@ -12,6 +12,7 @@ import '../../models/models.dart';
 import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/item_menu.dart';
 import '../../ui/person_avatar.dart';
 import '../trips/trip_format.dart';
 import 'group_activity_view.dart';
@@ -668,10 +669,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                 ),
                               ),
                             ),
-                            IconButton(
-                              tooltip: 'Remove ${trip.title}',
-                              onPressed: () => _removeTrip(trip),
-                              icon: const Icon(Icons.close, size: 16),
+                            ItemMenu(
+                              name: trip.title,
+                              onRemove: () => _removeTrip(trip),
                             ),
                           ],
                         ),
@@ -749,11 +749,7 @@ class _MemberRow extends StatelessWidget {
               ),
             ),
             if (onRemove != null)
-              IconButton(
-                tooltip: 'Remove $name',
-                onPressed: () => onRemove!(name),
-                icon: const Icon(Icons.close, size: 16),
-              ),
+              ItemMenu(name: name, onRemove: () => onRemove!(name)),
           ],
         ),
       ),

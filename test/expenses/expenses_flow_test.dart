@@ -18,9 +18,8 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-/// Taps a floating action button. Its tab lives inside the trip's
-/// TabBarView, so ensureVisible would scroll the pages sideways first.
-Future<void> _tapFab(WidgetTester tester, String tooltip) async {
+/// Tap the pinned toolbar without scrolling the expense list.
+Future<void> _tapToolbar(WidgetTester tester, String tooltip) async {
   await tester.tap(find.byTooltip(tooltip));
   await tester.pumpAndSettle();
 }
@@ -101,14 +100,14 @@ void main() {
     expect(find.text('Dinner in Rome'), findsOneWidget);
     expect(find.text('Paid by Naz · split equally (5)'), findsOneWidget);
     expect(find.text('Paid by Ata · custom split'), findsOneWidget);
-    expect(find.text('€120.00'), findsOneWidget);
+    expect(find.text('€120.00'), findsNWidgets(2)); // Food total and dinner.
   });
 
   testWidgets('custom split must add up before the expense is saved', (
     tester,
   ) async {
     await _openExpenses(tester);
-    await _tapFab(tester, 'Add expense');
+    await _tapToolbar(tester, 'Add expense');
     await _enter(tester, 'expense-description', 'Bike rental');
     await _enter(tester, 'expense-amount', '300');
     await _tap(tester, find.text('Custom'));
@@ -151,7 +150,8 @@ void main() {
     addTearDown(service.dispose);
     await _openExpenses(tester, expenseStore: _boundStore(service));
 
-    await _tap(tester, find.byTooltip('Edit Dinner in Rome'));
+    await _tap(tester, find.byTooltip('Options for Dinner in Rome'));
+    await _tap(tester, find.text('Edit'));
     expect(find.text('Edit Expense'), findsOneWidget);
     expect(find.text('Dinner in Rome'), findsOneWidget);
 
@@ -163,7 +163,9 @@ void main() {
 
     expect(find.text('Trastevere Dinner'), findsOneWidget);
     expect(find.text('Dinner in Rome'), findsNothing);
-    expect(find.text('€150.00'), findsOneWidget);
+    expect(find.text('€150.00'), findsNWidgets(2)); // Both update together.
+    await tester.drag(find.byType(ListView), const Offset(0, 600));
+    await tester.pumpAndSettle();
     expect(find.text('€625.00'), findsOneWidget);
   });
 
@@ -171,7 +173,7 @@ void main() {
     tester,
   ) async {
     await _openExpenses(tester);
-    await _tapFab(tester, 'Add expense');
+    await _tapToolbar(tester, 'Add expense');
     await _tap(tester, _filled('Save Expense'));
     expect(find.text('Please enter a description'), findsOneWidget);
     expect(find.text('Please enter an amount'), findsOneWidget);
@@ -191,11 +193,13 @@ void main() {
     tester,
   ) async {
     await _openExpenses(tester);
-    await _tap(tester, find.byTooltip('Remove Gondola ride'));
+    await _tap(tester, find.byTooltip('Options for Gondola ride'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, find.text('Cancel'));
     expect(find.text('Gondola ride'), findsOneWidget);
 
-    await _tap(tester, find.byTooltip('Remove Gondola ride'));
+    await _tap(tester, find.byTooltip('Options for Gondola ride'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('Gondola ride'), findsNothing);
     expect(find.text('Dinner in Rome'), findsOneWidget);
@@ -232,11 +236,14 @@ void main() {
     addTearDown(service.dispose);
     await _openExpenses(tester, expenseStore: _boundStore(service));
 
-    await _tap(tester, find.byTooltip('Edit Dinner in Rome'));
+    await _tap(tester, find.byTooltip('Options for Dinner in Rome'));
+    await _tap(tester, find.text('Edit'));
     await _enter(tester, 'expense-description', 'Rome Feast');
     await _tap(tester, _filled('Save Changes'));
     await _tap(tester, _filled('Save'));
 
+    await tester.drag(find.byType(ListView), const Offset(0, 600));
+    await tester.pumpAndSettle();
     await _tap(tester, _filled('Settle up'));
     await _tap(tester, find.widgetWithText(OutlinedButton, 'Paid').first);
     expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
@@ -255,7 +262,7 @@ void main() {
     final service = FakeExpenseService.seeded();
     addTearDown(service.dispose);
     await _openExpenses(tester, expenseStore: _boundStore(service));
-    await _tapFab(tester, 'Add expense');
+    await _tapToolbar(tester, 'Add expense');
     await _enter(tester, 'expense-description', 'Museum tickets');
     await _enter(tester, 'expense-amount', '50');
 
@@ -302,7 +309,7 @@ void main() {
 
   testWidgets('add expense form fits a small phone', (tester) async {
     await _openExpenses(tester, size: const Size(320, 568));
-    await _tapFab(tester, 'Add expense');
+    await _tapToolbar(tester, 'Add expense');
     await _tap(tester, find.text('Custom'));
     await _tap(tester, _filled('Save Expense'));
     expect(tester.takeException(), isNull);

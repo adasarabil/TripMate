@@ -57,7 +57,7 @@ void main() {
       // Naz is a member (not owner) of Interrail Gang, so remove buttons are hidden.
       await _tap(tester, find.text('Interrail Gang'));
       expect(find.text('Naz Zağlı · You'), findsOneWidget);
-      expect(find.byTooltip('Remove Ata Balcı'), findsNothing);
+      expect(find.byTooltip('Options for Ata Balcı'), findsNothing);
 
       await _tap(tester, find.byType(BackButton));
 
@@ -74,8 +74,11 @@ void main() {
       );
       await _tap(tester, find.widgetWithText(FilledButton, 'Invite'));
       expect(find.text('Can Kaya'), findsOneWidget);
-      expect(find.text('@cankaya was added to Aegean Sailing.'), findsOneWidget);
-      expect(find.byTooltip('Remove Can Kaya'), findsOneWidget);
+      expect(
+        find.text('@cankaya was added to Aegean Sailing.'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Options for Can Kaya'), findsOneWidget);
 
       final ctx = tester.element(find.text('Can Kaya'));
       expect(ctx.read<GroupStore>().visibleGroups, isNotEmpty);

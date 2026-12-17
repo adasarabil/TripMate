@@ -6,6 +6,7 @@ import '../../data/trip_store.dart' show TripStore;
 import '../../models/models.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/item_menu.dart';
 import 'trip_feedback.dart';
 import 'trip_format.dart';
 
@@ -299,11 +300,7 @@ class _OptionCard extends StatelessWidget {
                 TripFormat.money(option.priceMinor, currencyCode),
                 style: theme.textTheme.titleSmall,
               ),
-              IconButton(
-                tooltip: 'Remove ${option.company}',
-                onPressed: onRemove,
-                icon: const Icon(Icons.close, size: 16),
-              ),
+              ItemMenu(name: option.company, onRemove: onRemove),
             ],
           ),
         ),

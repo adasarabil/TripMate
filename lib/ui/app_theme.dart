@@ -88,11 +88,12 @@ abstract final class AppTheme {
         fontWeight: FontWeight.w700,
       ),
       titleLarge: base.textTheme.titleLarge?.copyWith(
-        fontSize: 18,
+        fontSize: 19,
         fontWeight: FontWeight.w600,
       ),
       titleSmall: base.textTheme.titleSmall?.copyWith(
         fontWeight: FontWeight.w600,
+        fontSize: 15,
       ),
       bodyMedium: base.textTheme.bodyMedium?.copyWith(fontSize: 14),
       bodySmall: base.textTheme.bodySmall?.copyWith(fontSize: 12),
@@ -100,12 +101,17 @@ abstract final class AppTheme {
         fontWeight: FontWeight.w600,
       ),
     );
+    const navigationLabel = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w400,
+      height: 1.35,
+    );
     final controlShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
     );
     OutlineInputBorder inputBorder(Color color, {double width = 1}) =>
         OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: color, width: width),
         );
 
@@ -125,10 +131,13 @@ abstract final class AppTheme {
       cardTheme: CardThemeData(
         color: colors.surface,
         margin: EdgeInsets.zero,
-        elevation: 0,
+        elevation: 2,
+        shadowColor: colors.shadow.withValues(alpha: isDark ? 0.22 : 0.13),
         shape: RoundedRectangleBorder(
-          side: BorderSide(color: colors.outlineVariant),
-          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.55),
+          ),
+          borderRadius: BorderRadius.circular(20),
         ),
       ),
       inputDecorationTheme: InputDecorationThemeData(
@@ -182,17 +191,21 @@ abstract final class AppTheme {
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: colors.primary,
         foregroundColor: colors.onPrimary,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        elevation: 3,
+        shape: const CircleBorder(),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         type: BottomNavigationBarType.fixed,
         elevation: 0,
-        backgroundColor: colors.surface,
-        selectedItemColor: colors.primary,
+        backgroundColor: Colors.transparent,
+        selectedItemColor: colors.onPrimaryContainer,
         unselectedItemColor: colors.onSurfaceVariant,
-        selectedLabelStyle: text.labelSmall,
-        unselectedLabelStyle: text.labelSmall,
+        selectedIconTheme: const IconThemeData(size: 23),
+        unselectedIconTheme: const IconThemeData(size: 21),
+        selectedLabelStyle: navigationLabel.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: navigationLabel,
       ),
       tabBarTheme: TabBarThemeData(
         indicatorSize: TabBarIndicatorSize.tab,
