@@ -28,6 +28,7 @@ abstract final class AppRoute {
 
   static const createTrip = '/trips/new';
   static const tripDetail = '/trips/detail';
+  static const tripExpenses = '/trips/expenses';
   static const editCityStop = '/trips/city/edit';
   static const itinerary = '/trips/city/itinerary';
   static const addActivity = '/trips/city/activity/new';
@@ -114,6 +115,10 @@ abstract final class AppRoute {
           (home, null) => const MainShell(),
           (createTrip, null) => trips.createTripScreen(),
           (tripDetail, String id) => TripDetailShell(tripId: id),
+          (tripExpenses, String id) => TripDetailShell(
+            tripId: id,
+            openExpenses: true,
+          ),
           (editCityStop, CityEditArgs args) when hasTrip(args.tripId) =>
             trips.editCityStopScreen(args),
           (itinerary, CityStopArgs args) when hasTrip(args.tripId) =>

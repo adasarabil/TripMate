@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tripmate/app/step22_routes.dart';
+import 'package:tripmate/features/expenses/spending_breakdown.dart';
 
 import '../helpers/fake_auth_service.dart';
 import '../helpers/fake_user_service.dart';
@@ -9,6 +10,16 @@ import '../helpers/test_app.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'category inference respects word boundaries and unknown descriptions',
+    () {
+      expect(ExpenseCategory.infer('HOTEL in Rome'), ExpenseCategory.stay);
+      expect(ExpenseCategory.infer('Coffee bar'), ExpenseCategory.food);
+      expect(ExpenseCategory.infer('Train tickets'), ExpenseCategory.transport);
+      expect(ExpenseCategory.infer('Postcards'), ExpenseCategory.other);
+    },
+  );
 
   testWidgets('Expenses tab sums what you owe and lists each trip', (
     tester,
@@ -48,6 +59,14 @@ void main() {
     await tester.tap(interrail);
     await tester.pumpAndSettle();
     expect(find.text('Interrail Summer'), findsOneWidget);
-    expect(find.text('Route'), findsOneWidget);
+    expect(find.text('Total spent'), findsOneWidget);
+    expect(find.byKey(const Key('spending-ring')), findsOneWidget);
+    final chart = find.byType(SpendingBreakdown);
+    for (final amount in ['€120.00', '€300.00', '€175.00']) {
+      expect(
+        find.descendant(of: chart, matching: find.text(amount)),
+        findsOneWidget,
+      );
+    }
   });
 }

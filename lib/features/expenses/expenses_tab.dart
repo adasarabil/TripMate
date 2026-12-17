@@ -12,6 +12,7 @@ import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
 import '../trips/trip_format.dart';
 import 'expenses_common.dart';
+import 'spending_breakdown.dart';
 import 'trip_budget.dart';
 
 /// 12 · Trip Detail – Expenses tab body.
@@ -144,6 +145,10 @@ class _ExpensesTabState extends State<ExpensesTab> {
           const SizedBox(height: AppSpacing.sm),
           TripBudgetCard(trip: trip, spentMinor: spent),
           const SizedBox(height: AppSpacing.lg),
+          if (spent > 0) ...[
+            SpendingBreakdown(expenses: expenses, currency: currency),
+            const SizedBox(height: AppSpacing.lg),
+          ],
           const ExpenseSectionLabel('EXPENSES'),
           const SizedBox(height: AppSpacing.sm),
           AsyncStateView(
@@ -359,7 +364,7 @@ class _ExpenseCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            _ExpenseIcon(description: expense.description),
+            ExpenseIcon(description: expense.description),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
@@ -406,84 +411,6 @@ class _ExpenseCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Round icon that guesses the kind of expense from its description, so the
-/// list is easier to scan. Unknown descriptions get a receipt icon.
-class _ExpenseIcon extends StatelessWidget {
-  const _ExpenseIcon({required this.description});
-
-  final String description;
-
-  static const _food = [
-    'dinner',
-    'lunch',
-    'breakfast',
-    'food',
-    'restaurant',
-    'cafe',
-    'coffee',
-    'pizza',
-    'gelato',
-    'drinks',
-    'bar',
-    'market',
-    'grocer',
-  ];
-  static const _stay = ['hostel', 'hotel', 'airbnb', 'apartment', 'room'];
-  static const _travel = [
-    'train',
-    'bus',
-    'flight',
-    'plane',
-    'taxi',
-    'uber',
-    'metro',
-    'ferry',
-    'gondola',
-    'ticket',
-    'fuel',
-    'car',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final text = description.toLowerCase();
-    bool has(List<String> words) => words.any(text.contains);
-    final (icon, background, foreground) = has(_food)
-        ? (
-            Icons.restaurant_outlined,
-            colors.tertiaryContainer,
-            colors.onTertiaryContainer,
-          )
-        : has(_stay)
-        ? (
-            Icons.hotel_outlined,
-            colors.secondaryContainer,
-            colors.onSecondaryContainer,
-          )
-        : has(_travel)
-        ? (
-            Icons.directions_transit_outlined,
-            colors.secondaryContainer,
-            colors.onSecondaryContainer,
-          )
-        : (
-            Icons.receipt_long_outlined,
-            colors.surfaceContainerHighest,
-            colors.onSurfaceVariant,
-          );
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Icon(icon, size: 20, color: foreground),
     );
   }
 }

@@ -190,6 +190,12 @@ void main() {
       expect(find.text('Florence'), findsOneWidget);
       expect(find.byType(BottomNavigationBar), findsNothing);
 
+      await tester.drag(
+        find.byType(ReorderableListView),
+        const Offset(0, -240),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Expenses').hitTestable(), findsOneWidget);
       await _tap(tester, find.text('Expenses'));
       _navigator(tester)
           .pushNamed<void>(AppRoute.addExpense, arguments: 'interrail-summer');

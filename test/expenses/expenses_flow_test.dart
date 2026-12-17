@@ -101,7 +101,7 @@ void main() {
     expect(find.text('Dinner in Rome'), findsOneWidget);
     expect(find.text('Paid by Naz · split equally (5)'), findsOneWidget);
     expect(find.text('Paid by Ata · custom split'), findsOneWidget);
-    expect(find.text('€120.00'), findsOneWidget);
+    expect(find.text('€120.00'), findsNWidgets(2)); // Food total and dinner.
   });
 
   testWidgets('custom split must add up before the expense is saved', (
@@ -164,7 +164,9 @@ void main() {
 
     expect(find.text('Trastevere Dinner'), findsOneWidget);
     expect(find.text('Dinner in Rome'), findsNothing);
-    expect(find.text('€150.00'), findsOneWidget);
+    expect(find.text('€150.00'), findsNWidgets(2)); // Both update together.
+    await tester.drag(find.byType(ListView), const Offset(0, 600));
+    await tester.pumpAndSettle();
     expect(find.text('€625.00'), findsOneWidget);
   });
 
@@ -241,6 +243,8 @@ void main() {
     await _tap(tester, _filled('Save Changes'));
     await _tap(tester, _filled('Save'));
 
+    await tester.drag(find.byType(ListView), const Offset(0, 600));
+    await tester.pumpAndSettle();
     await _tap(tester, _filled('Settle up'));
     await _tap(tester, find.widgetWithText(OutlinedButton, 'Paid').first);
     expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);

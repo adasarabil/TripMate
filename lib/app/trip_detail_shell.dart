@@ -14,9 +14,14 @@ import 'step22_routes.dart';
 import 'trip_actions.dart';
 
 class TripDetailShell extends StatefulWidget {
-  const TripDetailShell({super.key, required this.tripId});
+  const TripDetailShell({
+    super.key,
+    required this.tripId,
+    this.openExpenses = false,
+  });
 
   final String tripId;
+  final bool openExpenses;
 
   @override
   State<TripDetailShell> createState() => _TripDetailShellState();
@@ -80,131 +85,141 @@ class _TripDetailShellState extends State<TripDetailShell> {
     final colors = Theme.of(context).colorScheme;
     return DefaultTabController(
       length: 3,
+      initialIndex: widget.openExpenses ? 1 : 0,
       animationDuration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 240),
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: (context, _) => [
-            SliverAppBar(
-              pinned: true,
-              expandedHeight: MediaQuery.sizeOf(context).height < 650
-                  ? 122
-                  : 168,
-              backgroundColor: AppColors.ink,
-              foregroundColor: Colors.white,
-              shape: const RoundedRectangleBorder(),
-              flexibleSpace: FlexibleSpaceBar(
-                centerTitle: false,
-                titlePadding: const EdgeInsetsDirectional.only(
-                  start: 56,
-                  end: 48,
-                  bottom: 16,
-                ),
-                expandedTitleScale: 1.18,
-                title: Text(
-                  trip.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+            SliverOverlapAbsorber(
+              handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+              sliver: SliverAppBar(
+                pinned: true,
+                expandedHeight: MediaQuery.sizeOf(context).height < 650
+                    ? 122
+                    : 168,
+                backgroundColor: AppColors.ink,
+                foregroundColor: Colors.white,
+                shape: const RoundedRectangleBorder(),
+                flexibleSpace: FlexibleSpaceBar(
+                  centerTitle: false,
+                  titlePadding: const EdgeInsetsDirectional.only(
+                    start: 56,
+                    end: 48,
+                    bottom: 16,
                   ),
-                ),
-                background: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    TripPhoto(trip: trip),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0x9910122C),
-                            Color(0x1810122C),
-                            Color(0xD910122C),
-                          ],
+                  expandedTitleScale: 1.18,
+                  title: Text(
+                    trip.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  background: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      TripPhoto(trip: trip),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0x9910122C),
+                              Color(0x1810122C),
+                              Color(0xD910122C),
+                            ],
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                PopupMenuButton<void>(
-                  tooltip: 'Trip options',
-                  itemBuilder: (context) => [
-                    PopupMenuItem<void>(
-                      onTap: () async {
-                        if (await confirmTripRemoval(context, trip) &&
-                            context.mounted) {
-                          AppRoute.openHome(context);
-                        }
-                      },
-                      child: const Text('Remove trip'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-          body: Column(
-            children: [
-              Container(
-                margin: const EdgeInsets.fromLTRB(
-                  AppSpacing.page,
-                  12,
-                  AppSpacing.page,
-                  0,
-                ),
-                padding: const EdgeInsets.all(4),
-                decoration: ShapeDecoration(
-                  color: colors.surfaceContainerHighest,
-                  shape: const StadiumBorder(),
-                ),
-                child: TabBar(
-                  dividerHeight: 0,
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  indicator: ShapeDecoration(
-                    color: colors.surface,
-                    shape: const StadiumBorder(),
-                    shadows: [
-                      BoxShadow(
-                        color: colors.shadow.withValues(alpha: .08),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
                       ),
                     ],
                   ),
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  labelStyle: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  unselectedLabelStyle: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                  ),
-                  splashBorderRadius: BorderRadius.circular(24),
-                  tabs: const [
-                    Tab(height: 40, text: 'Route'),
-                    Tab(height: 40, text: 'Expenses'),
-                    Tab(height: 40, text: 'Places'),
-                  ],
                 ),
+                actions: [
+                  PopupMenuButton<void>(
+                    tooltip: 'Trip options',
+                    itemBuilder: (context) => [
+                      PopupMenuItem<void>(
+                        onTap: () async {
+                          if (await confirmTripRemoval(context, trip) &&
+                              context.mounted) {
+                            AppRoute.openHome(context);
+                          }
+                        },
+                        child: const Text('Remove trip'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    trips.tripRouteTab(tripId),
-                    expenses.expensesTripTab(tripId),
-                    discover.placesTripTab(tripId),
-                  ],
+            ),
+          ],
+          // Reserve the pinned toolbar even when the photo has scrolled away.
+          body: Padding(
+            padding: EdgeInsets.only(
+              top: MediaQuery.paddingOf(context).top + kToolbarHeight,
+            ),
+            child: Column(
+              children: [
+                Container(
+                  margin: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    12,
+                    AppSpacing.page,
+                    0,
+                  ),
+                  padding: const EdgeInsets.all(4),
+                  decoration: ShapeDecoration(
+                    color: colors.surfaceContainerHighest,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: TabBar(
+                    dividerHeight: 0,
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    indicator: ShapeDecoration(
+                      color: colors.surface,
+                      shape: const StadiumBorder(),
+                      shadows: [
+                        BoxShadow(
+                          color: colors.shadow.withValues(alpha: .08),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    labelStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    unselectedLabelStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
+                    ),
+                    splashBorderRadius: BorderRadius.circular(24),
+                    tabs: const [
+                      Tab(height: 40, text: 'Route'),
+                      Tab(height: 40, text: 'Expenses'),
+                      Tab(height: 40, text: 'Places'),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      trips.tripRouteTab(tripId),
+                      expenses.expensesTripTab(tripId),
+                      discover.placesTripTab(tripId),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -134,27 +134,36 @@ class _TotalsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final label = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onPrimary.withValues(alpha: 0.8),
-    );
-    final value = theme.textTheme.titleLarge?.copyWith(
-      fontWeight: FontWeight.w700,
-      color: colors.onPrimary,
-    );
-    Widget column(String title, String amount, Key key, CrossAxisAlignment a) =>
-        Column(
-          crossAxisAlignment: a,
-          children: [
-            Text(title, style: label),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(amount, key: key, style: value),
+    Widget column(String title, String amount, Key key, CrossAxisAlignment a) {
+      final color = a == CrossAxisAlignment.start
+          ? colors.tertiary
+          : colors.primary;
+      return Column(
+        crossAxisAlignment: a,
+        spacing: 4,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
-          ],
-        );
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              amount,
+              key: key,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return Card(
-      color: colors.primary,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Row(
@@ -212,7 +221,7 @@ class _TripMoneyCard extends StatelessWidget {
         child: InkWell(
           onTap: () => Navigator.pushNamed<void>(
             context,
-            AppRoute.tripDetail,
+            AppRoute.tripExpenses,
             arguments: trip.id,
           ),
           child: Padding(
