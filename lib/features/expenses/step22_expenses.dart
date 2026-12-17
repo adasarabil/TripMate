@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/step22_routes.dart';
 import 'add_expense_screen.dart';
+import 'expenses_overview_screen.dart';
 import 'expenses_tab.dart';
 import 'profile_screen.dart';
 import 'settle_up_screen.dart';
@@ -14,3 +15,5 @@ Widget addExpenseScreen(ExpenseFormArgs args) =>
 Widget settleUpScreen(String tripId) => SettleUpScreen(tripId: tripId);
 
 Widget profileTab() => const ProfileScreen();
+
+Widget expensesOverviewTab() => const ExpensesOverviewScreen();

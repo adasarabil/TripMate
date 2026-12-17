@@ -4,7 +4,7 @@ import '../models/user_preferences.dart';
 import '../services/preferences_service.dart';
 
 /// Top-level bottom navigation tabs inside the signed-in shell.
-enum AppMainTab { trips, groups, profile }
+enum AppMainTab { trips, groups, expenses, profile }
 
 /// App settings saved on this device, plus the selected bottom tab.
 ///

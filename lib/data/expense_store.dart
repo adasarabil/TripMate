@@ -95,6 +95,18 @@ class ExpenseStore extends ChangeNotifier {
   int totalSpentMinor(String tripId) =>
       expensesFor(tripId).fold(0, (sum, expense) => sum + expense.amountMinor);
 
+  /// The part of the trip's expenses that is [userId]'s own cost: the sum
+  /// of their shares, whoever paid.
+  int shareOfMinor(String tripId, String userId) => expensesFor(tripId)
+      .fold(0, (sum, expense) => sum + (expense.sharesMinorById[userId] ?? 0));
+
+  /// What [userId] paid out of pocket for the trip's expenses.
+  int paidByMinor(String tripId, String userId) => expensesFor(tripId).fold(
+    0,
+    (sum, expense) =>
+        expense.paidByUserId == userId ? sum + expense.amountMinor : sum,
+  );
+
   /// Net balance per member: what they paid minus their shares.
   /// Positive = others owe them, negative = they owe. The values add up to 0.
   /// [memberIds] are listed even with a zero balance.

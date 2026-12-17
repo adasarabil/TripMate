@@ -5,6 +5,7 @@ import '../data/auth_provider.dart';
 import '../data/group_store.dart';
 import '../data/settings_provider.dart';
 import '../data/trip_store.dart';
+import '../features/notifications/notification_bell.dart';
 import '../models/models.dart';
 import '../ui/app_theme.dart';
 import '../ui/trip_cover.dart';
@@ -62,6 +63,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
       appBar: AppBar(
         title: const Text('My Trips'),
         actions: [
+          const NotificationBell(),
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.sm),
             child: IconButton(
