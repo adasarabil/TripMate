@@ -74,3 +74,7 @@ flutter test
 
 - **Course:** CS310 Mobile Application Development, Sabancı University
 - **Term:** Fall 2026
+
+### Trip cover photos
+
+The bundled [Rome](https://images.unsplash.com/photo-1552832230-c0197dd311b5) and [airplane wing](https://images.unsplash.com/photo-1436491865332-7a61a109cc05) photos are from [Unsplash](https://unsplash.com/license). They provide offline covers when a trip has no custom photo.

@@ -6,6 +6,7 @@ import '../data/auth_provider.dart';
 import '../data/group_store.dart';
 import '../data/settings_provider.dart';
 import '../data/trip_store.dart';
+import '../data/user_store.dart';
 import '../features/notifications/notification_bell.dart';
 import '../models/models.dart';
 import '../ui/app_theme.dart';
@@ -108,7 +109,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
           children: [
             Text(
               firstName == null ? 'Hi!' : 'Hi, $firstName!',
-              style: theme.textTheme.headlineSmall?.copyWith(fontSize: 21),
+              style: theme.textTheme.headlineSmall?.copyWith(fontSize: 24),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
@@ -118,7 +119,15 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            for (final trip in upcoming)
+            if (upcoming.isNotEmpty)
+              _FeaturedTrip(
+                trip: upcoming.first,
+                today: store.today,
+                members:
+                    groups.byId(upcoming.first.groupId)?.memberIds ??
+                    upcoming.first.memberIds,
+              ),
+            for (final trip in upcoming.skip(1))
               _TripCard(
                 key: ValueKey(trip.id),
                 trip: trip,
@@ -184,7 +193,7 @@ class _TripCard extends StatelessWidget {
     'Dec',
   ];
 
-  String _dateLabel() {
+  static String dateLabel(Trip trip, {bool isPast = false}) {
     final start = trip.start;
     final end = trip.end;
     final startMonth = _months[start.month - 1];
@@ -208,8 +217,8 @@ class _TripCard extends StatelessWidget {
     );
     final count = memberCount;
     final details = count == null
-        ? _dateLabel()
-        : '${_dateLabel()} · $count ${count == 1 ? 'member' : 'members'}';
+        ? dateLabel(trip, isPast: isPast)
+        : '${dateLabel(trip, isPast: isPast)} · $count ${count == 1 ? 'member' : 'members'}';
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: PressableCard(
@@ -229,7 +238,7 @@ class _TripCard extends StatelessWidget {
                     child: Row(
                       children: [
                         SizedBox.square(
-                          dimension: 62,
+                          dimension: isPast ? 44 : 58,
                           child: TripCover(
                             seed: trip.id,
                             asset: trip.coverAsset,
@@ -272,6 +281,175 @@ class _TripCard extends StatelessWidget {
             ItemMenu(
               name: trip.title,
               onRemove: () => confirmTripRemoval(context, trip),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeaturedTrip extends StatelessWidget {
+  const _FeaturedTrip({
+    required this.trip,
+    required this.today,
+    required this.members,
+  });
+
+  final Trip trip;
+  final DateTime today;
+  final List<String> members;
+
+  String get _countdown {
+    // Compare calendar dates across daylight saving changes.
+    DateTime day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+    final days = day(trip.start).difference(day(today)).inDays;
+    return switch (days) {
+      < 0 => 'In progress',
+      0 => 'Starts today',
+      1 => 'Starts tomorrow',
+      _ => '$days days left',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final users = context.watch<UserStore>();
+    final count = members.length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+      child: PressableCard(
+        child: Stack(
+          children: [
+            Positioned.fill(child: TripPhoto(trip: trip)),
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x34111229),
+                      Color(0x22111229),
+                      Color(0xEE101128),
+                    ],
+                    stops: [0, 0.22, 1],
+                  ),
+                ),
+              ),
+            ),
+            Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: () => Navigator.pushNamed<void>(
+                  context,
+                  AppRoute.tripDetail,
+                  arguments: trip.id,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 12, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: DecoratedBox(
+                              decoration: const ShapeDecoration(
+                                color: Colors.white,
+                                shape: StadiumBorder(),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                child: Text(
+                                  _countdown,
+                                  style: const TextStyle(
+                                    color: AppColors.indigo,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          DecoratedBox(
+                            decoration: const BoxDecoration(
+                              color: Colors.black38,
+                              shape: BoxShape.circle,
+                            ),
+                            child: ItemMenu(
+                              name: trip.title,
+                              iconColor: Colors.white,
+                              onRemove: () => confirmTripRemoval(context, trip),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 54),
+                      Text(
+                        trip.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (trip.stops.isNotEmpty)
+                        Text(
+                          trip.stops.map((stop) => stop.name).join(' → '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${_TripCard.dateLabel(trip)} · $count ${count == 1 ? 'member' : 'members'}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          if (members.isNotEmpty)
+                            ExcludeSemantics(
+                              child: Stack(
+                                children: [
+                                  for (final (i, id) in members.take(4).indexed)
+                                    Padding(
+                                      padding: EdgeInsets.only(left: i * 19.0),
+                                      child: CircleAvatar(
+                                        radius: 13,
+                                        backgroundColor: Colors.white,
+                                        child: PersonAvatar(
+                                          seed: id,
+                                          label: users.byId(id)?.initial ?? '?',
+                                          radius: 11.5,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ),

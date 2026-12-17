@@ -61,6 +61,7 @@ void main() {
     'New Trip shows inline errors, Cancel saves nothing, Confirm opens Route',
     (tester) async {
       await _openTrips(tester);
+      expect(find.text('11 days left'), findsOneWidget);
       await _tap(tester, find.byTooltip('Create trip'));
       expect(find.text('New Trip'), findsOneWidget);
 
