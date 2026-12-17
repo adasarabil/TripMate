@@ -137,10 +137,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Signs in with [email] and [password]. Returns whether sign-in succeeded.
-  Future<bool> signIn({
-    required String email,
-    required String password,
-  }) async {
+  Future<bool> signIn({required String email, required String password}) async {
     if (_isSubmitting) return false;
     _isSubmitting = true;
     _errorMessage = null;
@@ -234,6 +231,46 @@ class AuthProvider extends ChangeNotifier {
     }
     await _settingsProvider?.setDefaultCurrencyCode(normalized);
     _notify();
+  }
+
+  bool _sendingVerification = false;
+  bool get isSendingVerification => _sendingVerification;
+
+  /// Signed in, but the email address is not confirmed yet. The app shows
+  /// the verify screen instead of the main screens until it is.
+  bool get needsEmailVerification =>
+      _status == AuthStatus.authenticated && !_authService.isEmailVerified;
+
+  /// Sends the verification email again. Returns an error message, or null
+  /// when it was sent.
+  Future<String?> resendVerificationEmail() async {
+    if (_sendingVerification) return null;
+    _sendingVerification = true;
+    _notify();
+    try {
+      await _authService.sendEmailVerification();
+      return null;
+    } catch (error) {
+      return appErrorMessage(
+        error,
+        fallback: 'Could not send the email. Please try again.',
+      );
+    } finally {
+      _sendingVerification = false;
+      _notify();
+    }
+  }
+
+  /// Asks the server whether the email was verified (after the user tapped
+  /// the link) and opens the app when it was.
+  Future<bool> checkEmailVerified() async {
+    try {
+      final verified = await _authService.reloadEmailVerified();
+      _notify();
+      return verified;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Signs out the active session and clears cached user state.

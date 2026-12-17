@@ -218,7 +218,7 @@ class _NearbyCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(placeTypeIcon(place.type), size: 20),
+              PlaceThumb(type: place.type, size: 40),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(

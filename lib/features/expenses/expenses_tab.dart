@@ -194,12 +194,15 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
+      color: colors.onPrimary.withValues(alpha: 0.8),
     );
     return Card(
+      color: colors.primary,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -217,7 +220,8 @@ class _SummaryCard extends StatelessWidget {
                         child: Text(
                           total,
                           style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
+                            color: colors.onPrimary,
                           ),
                         ),
                       ),
@@ -237,6 +241,7 @@ class _SummaryCard extends StatelessWidget {
                           balance,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
+                            color: colors.onPrimary,
                           ),
                         ),
                       ),
@@ -248,7 +253,11 @@ class _SummaryCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             FilledButton(
               onPressed: onSettleUp,
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 40),
+                backgroundColor: colors.onPrimary,
+                foregroundColor: colors.primary,
+              ),
               child: const Text('Settle up'),
             ),
           ],
@@ -288,6 +297,8 @@ class _ExpenseCard extends StatelessWidget {
         ),
         child: Row(
           children: [
+            _ExpenseIcon(description: expense.description),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -344,6 +355,84 @@ class _ExpenseCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Round icon that guesses the kind of expense from its description, so the
+/// list is easier to scan. Unknown descriptions get a receipt icon.
+class _ExpenseIcon extends StatelessWidget {
+  const _ExpenseIcon({required this.description});
+
+  final String description;
+
+  static const _food = [
+    'dinner',
+    'lunch',
+    'breakfast',
+    'food',
+    'restaurant',
+    'cafe',
+    'coffee',
+    'pizza',
+    'gelato',
+    'drinks',
+    'bar',
+    'market',
+    'grocer',
+  ];
+  static const _stay = ['hostel', 'hotel', 'airbnb', 'apartment', 'room'];
+  static const _travel = [
+    'train',
+    'bus',
+    'flight',
+    'plane',
+    'taxi',
+    'uber',
+    'metro',
+    'ferry',
+    'gondola',
+    'ticket',
+    'fuel',
+    'car',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = description.toLowerCase();
+    bool has(List<String> words) => words.any(text.contains);
+    final (icon, background, foreground) = has(_food)
+        ? (
+            Icons.restaurant_outlined,
+            colors.tertiaryContainer,
+            colors.onTertiaryContainer,
+          )
+        : has(_stay)
+        ? (
+            Icons.hotel_outlined,
+            colors.secondaryContainer,
+            colors.onSecondaryContainer,
+          )
+        : has(_travel)
+        ? (
+            Icons.directions_transit_outlined,
+            colors.secondaryContainer,
+            colors.onSecondaryContainer,
+          )
+        : (
+            Icons.receipt_long_outlined,
+            colors.surfaceContainerHighest,
+            colors.onSurfaceVariant,
+          );
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, size: 20, color: foreground),
     );
   }
 }

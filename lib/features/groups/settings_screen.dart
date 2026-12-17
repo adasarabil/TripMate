@@ -156,52 +156,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
             padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
             children: [
               const _SectionHeader('PREFERENCES'),
-              _SettingsRow(
-                icon: Icons.brightness_6_outlined,
-                title: 'Theme',
-                value: _themeLabels[settings.themeMode]!,
-                onTap: () => _chooseTheme(context),
-              ),
-              _SettingsRow(
-                icon: Icons.language,
-                title: 'Language',
-                value:
-                    _languageLabels[settings.languageCode] ??
-                    settings.languageCode,
-                onTap: () => _chooseLanguage(context),
-              ),
-              _Divided(
-                child: SwitchListTile(
-                  secondary: const Icon(Icons.notifications_none),
-                  title: const Text('Notifications'),
-                  value: settings.notificationsEnabled,
-                  onChanged: (enabled) =>
-                      _save(() => settings.setNotificationsEnabled(enabled)),
-                ),
+              _SettingsGroup(
+                children: [
+                  _SettingsRow(
+                    icon: Icons.brightness_6_outlined,
+                    title: 'Theme',
+                    value: _themeLabels[settings.themeMode]!,
+                    onTap: () => _chooseTheme(context),
+                  ),
+                  _SettingsRow(
+                    icon: Icons.language,
+                    title: 'Language',
+                    value:
+                        _languageLabels[settings.languageCode] ??
+                        settings.languageCode,
+                    onTap: () => _chooseLanguage(context),
+                  ),
+                  SwitchListTile(
+                    secondary: const _SettingsIcon(Icons.notifications_none),
+                    title: const Text('Notifications'),
+                    value: settings.notificationsEnabled,
+                    onChanged: (enabled) =>
+                        _save(() => settings.setNotificationsEnabled(enabled)),
+                  ),
+                ],
               ),
               const _SectionHeader('ABOUT'),
-              _SettingsRow(
-                icon: Icons.privacy_tip_outlined,
-                title: 'Privacy Policy',
-                onTap: () => _about(
-                  context,
-                  'Privacy Policy',
-                  'Your account, trips, groups and expenses are stored in '
-                      'Cloud Firestore and shared only with the members of your '
-                      'groups. Theme, language, notification and currency '
-                      'settings are saved on this device with '
-                      'SharedPreferences.',
-                ),
-              ),
-              _SettingsRow(
-                icon: Icons.help_outline,
-                title: 'Support',
-                onTap: () => _about(
-                  context,
-                  'Support',
-                  'TripMate is built by CS310 Group 39 at Sabancı University. '
-                      'For help with the app, contact a team member.',
-                ),
+              _SettingsGroup(
+                children: [
+                  _SettingsRow(
+                    icon: Icons.privacy_tip_outlined,
+                    title: 'Privacy Policy',
+                    onTap: () => _about(
+                      context,
+                      'Privacy Policy',
+                      'Your account, trips, groups and expenses are stored in '
+                          'Cloud Firestore and shared only with the members of your '
+                          'groups. Theme, language, notification and currency '
+                          'settings are saved on this device with '
+                          'SharedPreferences.',
+                    ),
+                  ),
+                  _SettingsRow(
+                    icon: Icons.help_outline,
+                    title: 'Support',
+                    onTap: () => _about(
+                      context,
+                      'Support',
+                      'TripMate is built by CS310 Group 39 at Sabancı University. '
+                          'For help with the app, contact a team member.',
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -237,20 +243,50 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _Divided extends StatelessWidget {
-  const _Divided({required this.child});
+/// One card holding a section's rows, with thin lines between them.
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({required this.children});
 
-  final Widget child;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      border: Border(
-        bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (final (index, child) in children.indexed) ...[
+              if (index > 0) const Divider(height: 1, indent: 64),
+              child,
+            ],
+          ],
+        ),
       ),
-    ),
-    child: child,
-  );
+    );
+  }
+}
+
+/// Settings icon on a soft lilac square.
+class _SettingsIcon extends StatelessWidget {
+  const _SettingsIcon(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icon, size: 20, color: colors.onSecondaryContainer),
+    );
+  }
 }
 
 class _SettingsRow extends StatelessWidget {
@@ -269,25 +305,23 @@ class _SettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return _Divided(
-      child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (value != null)
-              Text(
-                value!,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+    return ListTile(
+      leading: _SettingsIcon(icon),
+      title: Text(title),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (value != null)
+            Text(
+              value!,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
-            const Icon(Icons.chevron_right),
-          ],
-        ),
-        onTap: onTap,
+            ),
+          const Icon(Icons.chevron_right),
+        ],
       ),
+      onTap: onTap,
     );
   }
 }

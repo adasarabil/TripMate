@@ -213,8 +213,8 @@ class GroupActivityTile extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 16,
-            backgroundColor: theme.colorScheme.surfaceContainerHighest,
-            foregroundColor: theme.colorScheme.onSurfaceVariant,
+            backgroundColor: theme.colorScheme.secondaryContainer,
+            foregroundColor: theme.colorScheme.onSecondaryContainer,
             child: Icon(groupActivityIcon(entry.type), size: 16),
           ),
           const SizedBox(width: AppSpacing.md),

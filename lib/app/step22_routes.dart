@@ -18,6 +18,7 @@ import 'auth_gate.dart';
 import 'auth_screen.dart';
 import 'main_shell.dart';
 import 'trip_detail_shell.dart';
+import 'verify_email_screen.dart';
 
 abstract final class AppRoute {
   static const welcome = '/';
@@ -151,12 +152,15 @@ class _ProtectedRouteGuard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = context.select((AuthProvider auth) => auth.status);
+    final (status, unverified) = context.select(
+      (AuthProvider auth) => (auth.status, auth.needsEmailVerification),
+    );
     return switch (status) {
       AuthStatus.initializing => const Scaffold(
         body: Center(child: CircularProgressIndicator()),
       ),
       AuthStatus.unauthenticated => const AuthScreen.logIn(),
+      AuthStatus.authenticated when unverified => const VerifyEmailScreen(),
       AuthStatus.authenticated => builder(context),
     };
   }

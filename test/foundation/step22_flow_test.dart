@@ -109,7 +109,7 @@ void main() {
     expect(find.text('Passwords do not match'), findsOneWidget);
 
     await tester.enterText(username, 'AdaNew');
-    await tester.enterText(_email, 'newada@example.com');
+    await tester.enterText(_email, 'newada@gmail.com');
     await tester.enterText(_confirmation, 'tripmate123');
     await _tap(tester, _filled('Create Account'));
     expect(find.text('No trips yet'), findsOneWidget);
@@ -284,11 +284,8 @@ void main() {
         final signUp = find.widgetWithText(OutlinedButton, 'Sign Up');
         await _tap(tester, signUp);
         for (final (field, value) in [
-          (
-            find.byKey(const Key('auth-username')),
-            'new_${size.width.toInt()}',
-          ),
-          (_email, 'new_${size.width.toInt()}@example.com'),
+          (find.byKey(const Key('auth-username')), 'new_${size.width.toInt()}'),
+          (_email, 'new_${size.width.toInt()}@gmail.com'),
           (_password, 'tripmate123'),
           (_confirmation, 'tripmate123'),
         ]) {

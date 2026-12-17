@@ -56,8 +56,8 @@ class GroupAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         color:
             color?.withValues(alpha: 0.18) ??
-            theme.colorScheme.surfaceContainerHighest,
-        border: Border.all(color: color ?? theme.colorScheme.outline),
+            theme.colorScheme.primaryContainer,
+        border: color == null ? null : Border.all(color: color),
         borderRadius: BorderRadius.circular(size * 0.18),
       ),
       child: emoji != null
@@ -67,7 +67,7 @@ class GroupAvatar extends StatelessWidget {
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 fontSize: size * 0.4,
-                color: color ?? theme.colorScheme.onSurface,
+                color: color ?? theme.colorScheme.onPrimaryContainer,
               ),
             ),
     );

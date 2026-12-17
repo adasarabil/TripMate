@@ -96,6 +96,13 @@ IconData placeTypeIcon(PlaceType type) => type == PlaceType.food
     ? Icons.restaurant_outlined
     : Icons.local_activity_outlined;
 
+/// Tint and icon colour for a place type: pink for food, lilac for
+/// activities.
+(Color, Color) placeTypeColors(ColorScheme colors, PlaceType type) =>
+    type == PlaceType.food
+    ? (colors.tertiaryContainer, colors.onTertiaryContainer)
+    : (colors.secondaryContainer, colors.onSecondaryContainer);
+
 /// A rating as five stars, for example `★★★★☆` for 4.
 String ratingStars(int rating) {
   final filled = rating.clamp(0, 5);
@@ -120,18 +127,15 @@ class PlaceThumb extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final url = imageUrl;
+    final (background, foreground) = placeTypeColors(colors, type);
     final placeholder = ColoredBox(
-      color: colors.surfaceContainerHighest,
+      color: background,
       child: Center(
-        child: Icon(
-          placeTypeIcon(type),
-          size: size * 0.4,
-          color: colors.onSurfaceVariant,
-        ),
+        child: Icon(placeTypeIcon(type), size: size * 0.45, color: foreground),
       ),
     );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(5),
+      borderRadius: BorderRadius.circular(size * 0.28),
       child: SizedBox.square(
         dimension: size,
         child: url == null || url.isEmpty

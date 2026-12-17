@@ -784,8 +784,11 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if isAuthenticated();
+      // New accounts must use a Gmail or Sabancı University address.
       allow create: if isOwner(uid) &&
         uidUnchanged() &&
+        request.auth.token.email.lower()
+          .matches('.*@(gmail[.]com|sabanciuniv[.]edu)') &&
         isValidUser(request.resource.data, uid);
       allow update: if isOwner(uid) &&
         uidNotModified() &&
