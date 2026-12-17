@@ -63,6 +63,10 @@ flutter devices
 flutter run -d <device-id>
 ```
 
+### iOS build warnings
+
+After switching from `flutter run` to Xcode, you may see `Stale file` warnings for files under `build/ios/Debug-iphoneos`. Flutter and Xcode use different output directories. Open `ios/Runner.xcworkspace`, select **Runner**, then choose **Product → Clean Build Folder** and **Product → Build**. This refreshes Xcode’s build records without changing the app or its dependencies.
+
 ### Verify Static Analysis & Tests
 
 ```bash
