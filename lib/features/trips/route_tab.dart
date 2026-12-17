@@ -7,6 +7,8 @@ import '../../data/trip_store.dart' show TripStore;
 import '../../models/models.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../checklist/trip_checklist_screen.dart' as checklist;
+import '../polls/trip_polls_screen.dart' as polls;
 import 'trip_calendar.dart';
 import 'trip_feedback.dart';
 import 'trip_format.dart';
@@ -248,32 +250,6 @@ class _RouteSummary extends StatelessWidget {
                     style: theme.textTheme.titleSmall,
                   ),
                 ),
-                if (onOpenMap case final open?)
-                  IconButton(
-                    key: const Key('route-open-map'),
-                    tooltip: 'Show route on map',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: open,
-                    icon: const Icon(Icons.map_outlined),
-                  ),
-                if (onOpenWeather case final open?)
-                  IconButton(
-                    key: const Key('route-open-weather'),
-                    tooltip: 'Weather for each city',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: open,
-                    icon: const Icon(Icons.wb_sunny_outlined),
-                  ),
-                if (onExportCalendar case final export?)
-                  Builder(
-                    builder: (buttonContext) => IconButton(
-                      key: const Key('route-export-calendar'),
-                      tooltip: 'Add trip to calendar',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => export(buttonContext),
-                      icon: const Icon(Icons.event_outlined),
-                    ),
-                  ),
               ],
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -290,7 +266,108 @@ class _RouteSummary extends StatelessWidget {
               ),
               style: meta,
             ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                if (onOpenMap case final open?)
+                  _Shortcut(
+                    key: const Key('route-open-map'),
+                    label: 'Map',
+                    tooltip: 'Show route on map',
+                    icon: Icons.map_outlined,
+                    onTap: open,
+                  ),
+                if (onOpenWeather case final open?)
+                  _Shortcut(
+                    key: const Key('route-open-weather'),
+                    label: 'Weather',
+                    tooltip: 'Weather for each city',
+                    icon: Icons.wb_sunny_outlined,
+                    onTap: open,
+                  ),
+                if (onExportCalendar case final export?)
+                  Builder(
+                    builder: (buttonContext) => _Shortcut(
+                      key: const Key('route-export-calendar'),
+                      label: 'Calendar',
+                      tooltip: 'Add trip to calendar',
+                      icon: Icons.event_outlined,
+                      onTap: () => export(buttonContext),
+                    ),
+                  ),
+                _Shortcut(
+                  label: 'Checklist',
+                  tooltip: 'Open checklist',
+                  icon: Icons.checklist_rounded,
+                  onTap: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => checklist.tripChecklistScreen(trip.id),
+                    ),
+                  ),
+                ),
+                _Shortcut(
+                  label: 'Polls',
+                  tooltip: 'Open polls',
+                  icon: Icons.poll_outlined,
+                  onTap: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => polls.tripPollsScreen(trip.id),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Shortcut extends StatelessWidget {
+  const _Shortcut({
+    super.key,
+    required this.label,
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+  });
+  final String label;
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Expanded(
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+            child: Column(
+              spacing: 4,
+              children: [
+                Icon(icon, size: 21, color: colors.primary),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -350,74 +427,106 @@ class _StopItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final currentLeg = leg;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final colors = theme.colorScheme;
+    return Stack(
       children: [
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Row(
+        if (index > 0 || currentLeg != null)
+          Positioned(
+            left: 13,
+            top: index == 0 ? 30 : 0,
+            bottom: currentLeg == null ? null : 0,
+            height: currentLeg == null ? 30 : null,
+            child: ColoredBox(
+              color: colors.primary.withValues(alpha: .28),
+              child: const SizedBox(width: 2),
+            ),
+          ),
+        Positioned(
+          left: 0,
+          top: 16,
+          child: CircleAvatar(
+            radius: 14,
+            backgroundColor: colors.primaryContainer,
+            foregroundColor: colors.onPrimaryContainer,
+            child: Text(
+              '${index + 1}',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 38),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ReorderableDragStartListener(
-                index: index,
-                child: Tooltip(
-                  message: 'Drag to reorder ${stop.name}',
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.lg,
-                    ),
-                    child: Icon(Icons.drag_indicator, size: 20),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  hint: 'Long press to edit',
-                  child: InkWell(
-                    onTap: () => _openItinerary(context),
-                    onLongPress: () => _edit(context),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.md,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            stop.name,
-                            style: theme.textTheme.titleSmall,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Row(
+                  children: [
+                    ReorderableDragStartListener(
+                      index: index,
+                      child: Tooltip(
+                        message: 'Drag to reorder ${stop.name}',
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.lg,
                           ),
-                          Text(
-                            '${TripFormat.dateRange(stop.arrival, stop.departure)}'
-                            ' · ${stop.hotelName}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                          child: Icon(Icons.drag_indicator, size: 20),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        hint: 'Long press to edit',
+                        child: InkWell(
+                          onTap: () => _openItinerary(context),
+                          onLongPress: () => _edit(context),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.md,
                             ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  stop.name,
+                                  style: theme.textTheme.titleSmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  '${TripFormat.dateRange(stop.arrival, stop.departure)}'
+                                  ' · ${stop.hotelName}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                    ItemMenu(
+                      name: stop.name,
+                      onRemove: () => _remove(context),
+                      onEdit: () => _edit(context),
+                    ),
+                  ],
                 ),
               ),
-              ItemMenu(
-                name: stop.name,
-                onRemove: () => _remove(context),
-                onEdit: () => _edit(context),
-              ),
+              if (currentLeg != null)
+                _LegRow(trip: trip, leg: currentLeg)
+              else
+                const SizedBox(height: AppSpacing.md),
             ],
           ),
         ),
-        if (currentLeg != null)
-          _LegRow(trip: trip, leg: currentLeg)
-        else
-          const SizedBox(height: AppSpacing.md),
       ],
     );
   }
@@ -456,7 +565,7 @@ class _LegRow extends StatelessWidget {
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg,
+              horizontal: AppSpacing.sm,
               vertical: AppSpacing.sm,
             ),
             child: Row(
