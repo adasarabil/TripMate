@@ -8,6 +8,8 @@ import '../../data/trip_store.dart';
 import '../../models/models.dart';
 import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/pressable_card.dart';
+import '../../ui/list_skeleton.dart';
 import '../../ui/async_state_view.dart';
 import 'groups_common.dart';
 
@@ -95,6 +97,7 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
         ),
         children: [
           AsyncStateView(
+            loadingPlaceholder: const ListSkeleton(),
             isLoading: groupStore.isLoading,
             errorMessage: groupStore.errorMessage,
             isEmpty: groups.isEmpty,
@@ -156,8 +159,7 @@ class _GroupCard extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
+      child: PressableCard(
         child: Row(
           children: [
             Expanded(

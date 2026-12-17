@@ -15,6 +15,7 @@ class AsyncStateView extends StatelessWidget {
     required this.isEmpty,
     required this.emptyMessage,
     required this.builder,
+    this.loadingPlaceholder,
     this.emptyTitle,
     this.emptyIcon,
     this.emptyActionLabel,
@@ -23,6 +24,7 @@ class AsyncStateView extends StatelessWidget {
     this.retryLabel = 'Retry',
   });
 
+  final Widget? loadingPlaceholder;
   final bool isLoading;
   final String? errorMessage;
   final bool isEmpty;
@@ -41,6 +43,7 @@ class AsyncStateView extends StatelessWidget {
     final colors = theme.colorScheme;
 
     if (isLoading && isEmpty) {
+      if (loadingPlaceholder != null) return loadingPlaceholder!;
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
         child: Center(child: CircularProgressIndicator()),
@@ -59,7 +62,9 @@ class AsyncStateView extends StatelessWidget {
               Text(
                 errorMessage!,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.error,
+                ),
               ),
               if (onRetry != null) ...[
                 const SizedBox(height: AppSpacing.md),
@@ -124,11 +129,7 @@ class AsyncStateView extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(
-              Icons.error_outline,
-              size: 18,
-              color: colors.onErrorContainer,
-            ),
+            Icon(Icons.error_outline, size: 18, color: colors.onErrorContainer),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(

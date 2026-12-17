@@ -24,6 +24,7 @@ class MainShell extends StatelessWidget {
               ? Duration.zero
               : const Duration(milliseconds: 180),
           switchInCurve: Curves.easeOut,
+          transitionBuilder: _tabTransition,
           layoutBuilder: _tabLayout,
           child: switch (activeTab) {
             AppMainTab.trips => const MyTripsScreen(),
@@ -36,6 +37,18 @@ class MainShell extends StatelessWidget {
       ),
     );
   }
+
+  static Widget _tabTransition(Widget child, Animation<double> animation) =>
+      FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, 0.012),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      );
 
   // Outgoing tabs can have a floating button with the same Hero tag.
   static Widget _tabLayout(Widget? current, List<Widget> previous) => Stack(

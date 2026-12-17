@@ -7,6 +7,8 @@ import '../../data/expense_store.dart' show ExpenseStore;
 import '../../data/trip_store.dart';
 import '../../models/models.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/pressable_card.dart';
+import '../../ui/list_skeleton.dart';
 import '../../ui/async_state_view.dart';
 import '../../ui/trip_cover.dart';
 import 'expenses_common.dart';
@@ -75,6 +77,10 @@ class _ExpensesOverviewScreenState extends State<ExpensesOverviewScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Expenses')),
       body: AsyncStateView(
+        loadingPlaceholder: const Padding(
+          padding: EdgeInsets.all(AppSpacing.page),
+          child: ListSkeleton(),
+        ),
         isLoading: tripStore.isLoading,
         errorMessage: tripStore.errorMessage,
         isEmpty: trips.isEmpty,
@@ -202,8 +208,7 @@ class _TripMoneyCard extends StatelessWidget {
         : colors.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
+      child: PressableCard(
         child: InkWell(
           onTap: () => Navigator.pushNamed<void>(
             context,

@@ -9,6 +9,8 @@ import '../data/trip_store.dart';
 import '../features/notifications/notification_bell.dart';
 import '../models/models.dart';
 import '../ui/app_theme.dart';
+import '../ui/pressable_card.dart';
+import '../ui/list_skeleton.dart';
 import '../ui/trip_cover.dart';
 import '../ui/async_state_view.dart';
 import '../ui/person_avatar.dart';
@@ -82,6 +84,10 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
         ],
       ),
       body: AsyncStateView(
+        loadingPlaceholder: const Padding(
+          padding: EdgeInsets.all(AppSpacing.page),
+          child: ListSkeleton(),
+        ),
         isLoading: store.isLoading,
         errorMessage: store.errorMessage,
         isEmpty: store.trips.isEmpty,
@@ -206,8 +212,7 @@ class _TripCard extends StatelessWidget {
         : '${_dateLabel()} · $count ${count == 1 ? 'member' : 'members'}';
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
+      child: PressableCard(
         child: Row(
           children: [
             Expanded(
