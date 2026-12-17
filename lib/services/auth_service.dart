@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/app_user.dart';
+import '../models/signup_email.dart';
 import 'service_exception.dart';
 import 'user_service.dart';
 
@@ -25,6 +26,16 @@ abstract interface class AuthService {
 
   /// Signs out the current user.
   Future<void> signOut();
+
+  /// Whether the signed-in user has confirmed their email address.
+  bool get isEmailVerified;
+
+  /// Sends the verification email to the signed-in user again.
+  Future<void> sendEmailVerification();
+
+  /// Reloads the signed-in user from the server and returns whether their
+  /// email is verified now.
+  Future<bool> reloadEmailVerified();
 }
 
 /// Maps [FirebaseAuthException] and unexpected auth errors into user-facing
@@ -37,9 +48,7 @@ AuthFailureException mapFirebaseAuthException(Object error) {
   if (error is FirebaseAuthException) {
     final code = error.code.trim().toLowerCase();
     final message = switch (code) {
-      'invalid-credential' ||
-      'wrong-password' ||
-      'invalid_login_credentials' =>
+      'invalid-credential' || 'wrong-password' || 'invalid_login_credentials' =>
         'Incorrect email or password. Please try again.',
       'user-not-found' => 'No account found with that email address.',
       'email-already-in-use' => 'An account with this email already exists.',
@@ -88,6 +97,12 @@ class FirebaseAuthService implements AuthService {
     required String password,
     String? displayName,
   }) async {
+    if (!isAllowedSignUpEmail(email)) {
+      throw const AuthFailureException(
+        '$signUpDomainMessage.',
+        code: 'email-domain-not-allowed',
+      );
+    }
     final cleanUsername = _cleanUsername(username);
     final normalizedUsername = normalizeUsernameLookup(cleanUsername);
     if (normalizedUsername.isEmpty) {
@@ -137,6 +152,11 @@ class FirebaseAuthService implements AuthService {
         createdAt: DateTime.now().toUtc(),
       );
       await _users.upsertUser(appUser);
+      try {
+        await fbUser.sendEmailVerification();
+      } catch (_) {
+        // The account exists; the verify screen offers to send it again.
+      }
       return appUser;
     } catch (error) {
       if (error is AuthFailureException) rethrow;
@@ -162,9 +182,7 @@ class FirebaseAuthService implements AuthService {
 
     final fbUser = credential.user;
     if (fbUser == null) {
-      throw const AuthFailureException(
-        'Could not sign in. Please try again.',
-      );
+      throw const AuthFailureException('Could not sign in. Please try again.');
     }
 
     try {
@@ -196,6 +214,32 @@ class FirebaseAuthService implements AuthService {
     } catch (error) {
       throw mapFirebaseAuthException(error);
     }
+  }
+
+  @override
+  bool get isEmailVerified => _auth.currentUser?.emailVerified ?? false;
+
+  @override
+  Future<void> sendEmailVerification() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    try {
+      await user.sendEmailVerification();
+    } catch (error) {
+      throw mapFirebaseAuthException(error);
+    }
+  }
+
+  @override
+  Future<bool> reloadEmailVerified() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    try {
+      await user.reload();
+    } catch (error) {
+      throw mapFirebaseAuthException(error);
+    }
+    return _auth.currentUser?.emailVerified ?? false;
   }
 
   Future<void> _rollbackAuthUser(User user) async {

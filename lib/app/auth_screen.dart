@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/auth_provider.dart';
+import '../models/signup_email.dart';
 import '../ui/app_theme.dart';
 import 'step22_routes.dart';
 
@@ -56,10 +57,7 @@ class _AuthScreenState extends State<AuthScreen> {
             email: _email.text,
             password: _password.text,
           )
-        : await auth.signIn(
-            email: _email.text,
-            password: _password.text,
-          );
+        : await auth.signIn(email: _email.text, password: _password.text);
     if (!mounted || !ok) return;
     AppRoute.openHome(context);
   }
@@ -164,10 +162,16 @@ class _AuthScreenState extends State<AuthScreen> {
                       textInputAction: TextInputAction.next,
                       autocorrect: false,
                       onChanged: (_) => _clearAuthError(),
-                      validator: (value) =>
-                          _emailPattern.hasMatch((value ?? '').trim())
-                          ? null
-                          : 'Enter a valid email address',
+                      validator: (value) {
+                        final email = (value ?? '').trim();
+                        if (!_emailPattern.hasMatch(email)) {
+                          return 'Enter a valid email address';
+                        }
+                        if (isSignUp && !isAllowedSignUpEmail(email)) {
+                          return signUpDomainMessage;
+                        }
+                        return null;
+                      },
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     TextFormField(
@@ -240,7 +244,11 @@ class _AuthScreenState extends State<AuthScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: AppSpacing.sm),
-                                Text(isSignUp ? 'Creating Account...' : 'Logging In...'),
+                                Text(
+                                  isSignUp
+                                      ? 'Creating Account...'
+                                      : 'Logging In...',
+                                ),
                               ],
                             )
                           : Text(isSignUp ? 'Create Account' : 'Log In'),
