@@ -171,13 +171,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
               const SizedBox(height: AppSpacing.lg),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _Count(value: tripIds.length, label: 'trips'),
-                  _Count(value: groups.length, label: 'groups'),
-                  _Count(value: logCount, label: 'place logs'),
-                ],
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _Count(value: tripIds.length, label: 'trips'),
+                      _Count(value: groups.length, label: 'groups'),
+                      _Count(value: logCount, label: 'place logs'),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: AppSpacing.xl),
               DropdownButtonFormField<String>(

@@ -179,26 +179,51 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
               const SizedBox(height: AppSpacing.lg),
               const ExpenseSectionLabel('BALANCES'),
               const SizedBox(height: AppSpacing.sm),
-              for (final entry in balances)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: Text(
-                          memberName(context, entry.key),
-                          overflow: TextOverflow.ellipsis,
+                      for (final entry in balances)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.xs,
+                          ),
+                          child: Row(
+                            children: [
+                              MemberAvatar(entry.key),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Text(
+                                  memberName(context, entry.key),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Text(
+                                ExpenseFormat.signedMoney(
+                                  entry.value,
+                                  currency,
+                                ),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  // Owed money in indigo, debts in pink.
+                                  color: entry.value > 0
+                                      ? theme.colorScheme.primary
+                                      : entry.value < 0
+                                      ? theme.colorScheme.tertiary
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      Text(
-                        ExpenseFormat.signedMoney(entry.value, currency),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
                     ],
                   ),
                 ),
+              ),
               if (transfers.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.md),
                 Text(
