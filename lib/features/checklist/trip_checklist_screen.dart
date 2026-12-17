@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/auth_provider.dart';
 import '../../data/checklist_store.dart';
@@ -12,6 +11,7 @@ import '../../services/service_lookup.dart';
 import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/item_menu.dart';
 import '../expenses/expenses_common.dart';
 import '../trips/trip_format.dart';
 

@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/places_store.dart' show PlacesStore;
 import '../../data/trip_store.dart';
 import '../../models/models.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/item_menu.dart';
 import 'discover_common.dart';
 
 class ItineraryScreen extends StatefulWidget {

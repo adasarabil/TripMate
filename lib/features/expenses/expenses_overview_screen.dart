@@ -7,9 +7,9 @@ import '../../data/expense_store.dart' show ExpenseStore;
 import '../../data/trip_store.dart';
 import '../../models/models.dart';
 import '../../ui/app_theme.dart';
-import '../../ui/pressable_card.dart';
-import '../../ui/list_skeleton.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/list_skeleton.dart';
+import '../../ui/pressable_card.dart';
 import '../../ui/trip_cover.dart';
 import 'expenses_common.dart';
 

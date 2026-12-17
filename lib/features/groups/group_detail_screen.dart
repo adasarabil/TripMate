@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/auth_provider.dart';
 import '../../data/group_store.dart';
@@ -13,6 +12,7 @@ import '../../models/models.dart';
 import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/item_menu.dart';
 import '../../ui/person_avatar.dart';
 import '../trips/trip_format.dart';
 import 'group_activity_view.dart';

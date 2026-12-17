@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/trip_store.dart' show TripStore;
 import '../../models/models.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/item_menu.dart';
 import '../checklist/trip_checklist_screen.dart' as checklist;
 import '../polls/trip_polls_screen.dart' as polls;
 import 'trip_calendar.dart';
