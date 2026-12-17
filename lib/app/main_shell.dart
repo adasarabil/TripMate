@@ -21,13 +21,16 @@ class MainShell extends StatelessWidget {
         body: switch (activeTab) {
           AppMainTab.trips => const MyTripsScreen(),
           AppMainTab.groups => groups.groupsTab(),
+          AppMainTab.expenses => expenses.expensesOverviewTab(),
           AppMainTab.profile => expenses.profileTab(),
         },
         bottomNavigationBar: DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(
             border: Border(
-              top: BorderSide(color: Theme.of(context).colorScheme.outline),
+              top: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
             ),
           ),
           child: BottomNavigationBar(
@@ -45,6 +48,11 @@ class MainShell extends StatelessWidget {
                 icon: Icon(Icons.groups_outlined, size: 21),
                 activeIcon: Icon(Icons.groups, size: 21),
                 label: 'Groups',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.account_balance_wallet_outlined, size: 21),
+                activeIcon: Icon(Icons.account_balance_wallet, size: 21),
+                label: 'Expenses',
               ),
               BottomNavigationBarItem(
                 icon: Icon(Icons.person_outline, size: 21),
