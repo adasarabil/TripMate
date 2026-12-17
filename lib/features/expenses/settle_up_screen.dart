@@ -1,5 +1,7 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../app/step22_routes.dart';
 import '../../data/expense_store.dart' show ExpenseStore;
@@ -10,6 +12,7 @@ import '../../models/models.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
 import 'expenses_common.dart';
+import 'settlement_summary.dart';
 
 /// 14 · Settle Up: the fewest "X pays Y" transfers and each net balance.
 class SettleUpScreen extends StatefulWidget {
@@ -78,6 +81,49 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
     }
   }
 
+  /// Opens the share sheet with who pays whom. Without a share sheet (for
+  /// example on desktop) the text is copied instead.
+  Future<void> _shareSummary(Trip trip) async {
+    final store = context.read<ExpenseStore>();
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final box = context.findRenderObject() as RenderBox?;
+    final text = buildSettlementSummary(
+      tripTitle: trip.title,
+      currencyCode: trip.currencyCode,
+      totalSpentMinor: store.totalSpentMinor(trip.id),
+      transfers: store.settlementsFor(trip.id),
+      isPaid: (transfer) => store.isPaid(trip.id, transfer),
+      nameOf: (id) => memberName(context, id, listen: false),
+    );
+    var shared = false;
+    try {
+      final result = await SharePlus.instance.share(
+        ShareParams(
+          text: text,
+          subject: '${trip.title}: settle up',
+          sharePositionOrigin: box == null
+              ? null
+              : box.localToGlobal(Offset.zero) & box.size,
+        ),
+      );
+      shared = result.status != ShareResultStatus.unavailable;
+    } catch (_) {
+      shared = false;
+    }
+    if (shared) return;
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      showExpenseSuccess(
+        messenger,
+        'Summary copied. Paste it in your group chat.',
+        colorScheme: colorScheme,
+      );
+    } catch (error) {
+      showExpenseError(messenger, error, colorScheme: colorScheme);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tripId = widget.tripId;
@@ -127,8 +173,20 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
       color: theme.colorScheme.onSurfaceVariant,
     );
 
+    final loaded =
+        !store.isLoading(tripId) && store.errorMessage(tripId) == null;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Settle Up')),
+      appBar: AppBar(
+        title: const Text('Settle Up'),
+        actions: [
+          IconButton(
+            tooltip: 'Share summary',
+            onPressed: loaded ? () => _shareSummary(trip) : null,
+            icon: const Icon(Icons.share_outlined),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: AsyncStateView(
           isLoading: store.isLoading(tripId),
