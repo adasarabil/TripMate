@@ -10,6 +10,7 @@ import '../../data/trip_store.dart';
 import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/person_avatar.dart';
 import '../trips/trip_format.dart';
 
 /// 21 · Profile root tab: user overview, simple counts and preferences.
@@ -136,13 +137,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    border: Border.all(color: theme.colorScheme.outline),
+                    color: personColor(userId),
+                    border: Border.all(
+                      color: theme.colorScheme.surface,
+                      width: 4,
+                    ),
                   ),
                   child: Text(
                     initial,
                     style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w400,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
                     ),
                   ),
                 ),

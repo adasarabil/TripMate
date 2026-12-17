@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/user_store.dart';
 import '../../ui/app_feedback.dart';
+import '../../ui/person_avatar.dart';
 import '../trips/trip_format.dart';
 
 /// Shared formatting and small widgets of the expense screens.
@@ -43,14 +44,8 @@ abstract final class ExpenseFormat {
 }
 
 /// First name for [userId] from [UserStore], or `'Former member'` if missing.
-String memberName(
-  BuildContext context,
-  String userId, {
-  bool listen = true,
-}) {
-  final store = listen
-      ? context.watch<UserStore>()
-      : context.read<UserStore>();
+String memberName(BuildContext context, String userId, {bool listen = true}) {
+  final store = listen ? context.watch<UserStore>() : context.read<UserStore>();
   return store.firstNameOf(userId);
 }
 
@@ -71,22 +66,10 @@ class MemberAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return CircleAvatar(
+    return PersonAvatar(
+      seed: userId,
+      label: memberInitial(context, userId),
       radius: radius,
-      backgroundColor: colors.surfaceContainerHighest,
-      foregroundColor: colors.onSurfaceVariant,
-      child: Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: colors.outline),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          memberInitial(context, userId),
-          style: TextStyle(fontSize: radius * 0.85),
-        ),
-      ),
     );
   }
 }

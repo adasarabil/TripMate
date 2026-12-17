@@ -9,6 +9,7 @@ import '../models/models.dart';
 import '../ui/app_theme.dart';
 import '../ui/trip_cover.dart';
 import '../ui/async_state_view.dart';
+import '../ui/person_avatar.dart';
 import 'step22_routes.dart';
 import 'trip_actions.dart';
 
@@ -68,11 +69,10 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
               onPressed: () => context.read<SettingsProvider>().selectTab(
                 AppMainTab.profile,
               ),
-              icon: CircleAvatar(
+              icon: PersonAvatar(
+                seed: user?.id ?? '',
+                label: user?.initial ?? '?',
                 radius: 15,
-                backgroundColor: theme.colorScheme.surface,
-                foregroundColor: theme.colorScheme.onSurface,
-                child: Text(user?.initial ?? '?'),
               ),
             ),
           ),

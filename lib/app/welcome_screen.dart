@@ -27,12 +27,19 @@ class WelcomeScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Center(
-                      child: CircleAvatar(
-                        radius: 40,
-                        backgroundColor:
-                            theme.colorScheme.surfaceContainerHighest,
-                        foregroundColor: theme.colorScheme.onSurface,
-                        child: Text('TM', style: theme.textTheme.headlineSmall),
+                      child: Container(
+                        width: 80,
+                        height: 80,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Icon(
+                          Icons.route_rounded,
+                          size: 42,
+                          color: theme.colorScheme.onPrimary,
+                          semanticLabel: 'TripMate logo',
+                        ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.page),

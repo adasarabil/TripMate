@@ -9,6 +9,7 @@ import '../../data/trip_store.dart';
 import '../../data/user_store.dart';
 import '../../models/models.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/person_avatar.dart';
 import '../trips/trip_format.dart';
 
 /// What the owner chose on a member's card.
@@ -146,14 +147,12 @@ class _MemberProfileSheetState extends State<MemberProfileSheet> {
           children: [
             Row(
               children: [
-                CircleAvatar(
+                PersonAvatar(
+                  seed: widget.userId,
+                  label: name.isEmpty
+                      ? '?'
+                      : name.characters.first.toUpperCase(),
                   radius: 28,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                  foregroundColor: theme.colorScheme.onSurface,
-                  child: Text(
-                    name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-                    style: theme.textTheme.titleLarge,
-                  ),
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(

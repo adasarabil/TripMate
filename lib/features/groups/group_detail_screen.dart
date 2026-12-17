@@ -12,6 +12,7 @@ import '../../models/models.dart';
 import '../../ui/app_feedback.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/person_avatar.dart';
 import '../trips/trip_format.dart';
 import 'group_activity_view.dart';
 import 'groups_common.dart';
@@ -724,12 +725,7 @@ class _MemberRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
-              foregroundColor: theme.colorScheme.onSurface,
-              child: Text(initial),
-            ),
+            PersonAvatar(seed: userId, label: initial),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
