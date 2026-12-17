@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/group_store.dart';
 import '../../data/trip_store.dart';
@@ -193,11 +194,7 @@ class _GroupCard extends StatelessWidget {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Leave ${group.name}',
-              onPressed: onLeave,
-              icon: const Icon(Icons.close, size: 16),
-            ),
+            ItemMenu(name: group.name, onRemove: onLeave, leaveGroup: true),
           ],
         ),
       ),

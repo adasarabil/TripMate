@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/trip_store.dart' show TripStore;
 import '../../models/models.dart';
@@ -405,15 +406,10 @@ class _StopItem extends StatelessWidget {
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: 'Edit ${stop.name}',
-                onPressed: () => _edit(context),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-              ),
-              IconButton(
-                tooltip: 'Remove ${stop.name}',
-                onPressed: () => _remove(context),
-                icon: const Icon(Icons.close, size: 16),
+              ItemMenu(
+                name: stop.name,
+                onRemove: () => _remove(context),
+                onEdit: () => _edit(context),
               ),
             ],
           ),

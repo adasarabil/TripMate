@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/auth_provider.dart';
 import '../../data/expense_store.dart' show ExpenseStore;
@@ -397,21 +398,10 @@ class _ExpenseCard extends StatelessWidget {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Edit ${expense.description}',
-              onPressed: onEdit,
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              padding: const EdgeInsets.all(6),
-              icon: const Icon(Icons.edit_outlined, size: 17),
-            ),
-            IconButton(
-              tooltip: 'Remove ${expense.description}',
-              onPressed: onRemove,
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              padding: const EdgeInsets.all(6),
-              icon: const Icon(Icons.close, size: 16),
+            ItemMenu(
+              name: expense.description,
+              onRemove: onRemove,
+              onEdit: onEdit,
             ),
           ],
         ),

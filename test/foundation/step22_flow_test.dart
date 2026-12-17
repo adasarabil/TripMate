@@ -163,12 +163,14 @@ void main() {
     'card removal honors Cancel and updates the correct trip on Confirm',
     (tester) async {
       await _openTrips(tester);
-      await _tap(tester, find.byTooltip('Remove Weekend in Izmir'));
+      await _tap(tester, find.byTooltip('Options for Weekend in Izmir'));
+      await _tap(tester, find.text('Remove'));
       await _tap(tester, find.text('Cancel'));
       expect(find.text('Weekend in Izmir'), findsOneWidget);
       expect(find.text('2 upcoming trips'), findsOneWidget);
 
-      await _tap(tester, find.byTooltip('Remove Weekend in Izmir'));
+      await _tap(tester, find.byTooltip('Options for Weekend in Izmir'));
+      await _tap(tester, find.text('Remove'));
       await _tap(tester, _filled('Confirm'));
       expect(find.text('Weekend in Izmir'), findsNothing);
       expect(find.text('Interrail Summer'), findsOneWidget);

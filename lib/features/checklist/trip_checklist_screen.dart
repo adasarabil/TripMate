@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/auth_provider.dart';
 import '../../data/checklist_store.dart';
@@ -170,13 +171,9 @@ class _ChecklistViewState extends State<_ChecklistView> {
     if (trip == null) {
       return const UnavailableScreen(message: 'This trip could not be found.');
     }
-    final userId = context.select(
-      (AuthProvider auth) => auth.currentUid ?? '',
-    );
+    final userId = context.select((AuthProvider auth) => auth.currentUid ?? '');
     final store = context.watch<ChecklistStore>();
-    final items = _filter == _Filter.all
-        ? store.items
-        : store.itemsFor(userId);
+    final items = _filter == _Filter.all ? store.items : store.itemsFor(userId);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Checklist')),
@@ -341,16 +338,7 @@ class _ItemTile extends StatelessWidget {
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'Edit ${item.title}',
-            onPressed: onEdit,
-            icon: const Icon(Icons.edit_outlined, size: 18),
-          ),
-          IconButton(
-            tooltip: 'Remove ${item.title}',
-            onPressed: onRemove,
-            icon: const Icon(Icons.close, size: 18),
-          ),
+          ItemMenu(name: item.title, onRemove: onRemove, onEdit: onEdit),
         ],
       ),
     );
@@ -414,9 +402,8 @@ class _ItemDialogState extends State<_ItemDialog> {
                 labelText: 'Item',
                 hintText: 'Passport',
               ),
-              validator: (text) => (text ?? '').trim().isEmpty
-                  ? 'Please enter an item'
-                  : null,
+              validator: (text) =>
+                  (text ?? '').trim().isEmpty ? 'Please enter an item' : null,
             ),
             const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<String?>(

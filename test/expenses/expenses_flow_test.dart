@@ -151,7 +151,8 @@ void main() {
     addTearDown(service.dispose);
     await _openExpenses(tester, expenseStore: _boundStore(service));
 
-    await _tap(tester, find.byTooltip('Edit Dinner in Rome'));
+    await _tap(tester, find.byTooltip('Options for Dinner in Rome'));
+    await _tap(tester, find.text('Edit'));
     expect(find.text('Edit Expense'), findsOneWidget);
     expect(find.text('Dinner in Rome'), findsOneWidget);
 
@@ -191,11 +192,13 @@ void main() {
     tester,
   ) async {
     await _openExpenses(tester);
-    await _tap(tester, find.byTooltip('Remove Gondola ride'));
+    await _tap(tester, find.byTooltip('Options for Gondola ride'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, find.text('Cancel'));
     expect(find.text('Gondola ride'), findsOneWidget);
 
-    await _tap(tester, find.byTooltip('Remove Gondola ride'));
+    await _tap(tester, find.byTooltip('Options for Gondola ride'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('Gondola ride'), findsNothing);
     expect(find.text('Dinner in Rome'), findsOneWidget);
@@ -232,7 +235,8 @@ void main() {
     addTearDown(service.dispose);
     await _openExpenses(tester, expenseStore: _boundStore(service));
 
-    await _tap(tester, find.byTooltip('Edit Dinner in Rome'));
+    await _tap(tester, find.byTooltip('Options for Dinner in Rome'));
+    await _tap(tester, find.text('Edit'));
     await _enter(tester, 'expense-description', 'Rome Feast');
     await _tap(tester, _filled('Save Changes'));
     await _tap(tester, _filled('Save'));

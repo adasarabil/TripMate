@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/trip_store.dart' show TripStore;
 import '../../models/models.dart';
@@ -299,11 +300,7 @@ class _OptionCard extends StatelessWidget {
                 TripFormat.money(option.priceMinor, currencyCode),
                 style: theme.textTheme.titleSmall,
               ),
-              IconButton(
-                tooltip: 'Remove ${option.company}',
-                onPressed: onRemove,
-                icon: const Icon(Icons.close, size: 16),
-              ),
+              ItemMenu(name: option.company, onRemove: onRemove),
             ],
           ),
         ),

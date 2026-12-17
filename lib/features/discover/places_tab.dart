@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/places_store.dart' show PlacesStore;
 import '../../data/trip_store.dart';
@@ -250,16 +251,7 @@ class _PlaceLogCard extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Edit ${log.name}',
-                onPressed: onEdit,
-                icon: const Icon(Icons.edit_outlined, size: 16),
-              ),
-              IconButton(
-                tooltip: 'Remove ${log.name}',
-                onPressed: onRemove,
-                icon: const Icon(Icons.close, size: 16),
-              ),
+              ItemMenu(name: log.name, onRemove: onRemove, onEdit: onEdit),
             ],
           ),
         ),

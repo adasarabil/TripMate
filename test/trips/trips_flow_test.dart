@@ -186,10 +186,12 @@ void main() {
     expect(find.text('CHEAPEST'), findsOneWidget);
     expect(find.text('€27'), findsOneWidget);
 
-    await _tap(tester, find.byTooltip('Remove Night bus'));
+    await _tap(tester, find.byTooltip('Options for Night bus'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, find.text('Cancel'));
     expect(find.text('Bus · Night bus'), findsOneWidget);
-    await _tap(tester, find.byTooltip('Remove Night bus'));
+    await _tap(tester, find.byTooltip('Options for Night bus'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('Bus · Night bus'), findsNothing);
     expect(find.text('€31'), findsOneWidget);
@@ -226,7 +228,8 @@ void main() {
     expect(find.text('Add transport option'), findsOneWidget);
     expect(find.textContaining('1 leg missing'), findsOneWidget);
 
-    await _tap(tester, find.byTooltip('Edit Rome'));
+    await _tap(tester, find.byTooltip('Options for Rome'));
+    await _tap(tester, find.text('Edit'));
     expect(find.text('Edit City Stop'), findsOneWidget);
     expect(find.text('Hotel Roma'), findsOneWidget);
     await _tap(tester, find.widgetWithText(OutlinedButton, 'Delete Stop'));
@@ -276,7 +279,8 @@ void main() {
     await _pickDay(tester, find.byKey(const Key('stop-arrival')), 18);
     await _pickDay(tester, find.byKey(const Key('stop-departure')), 19);
     await _tap(tester, _filled('Save Stop'));
-    await _tap(tester, find.byTooltip('Remove Venice'));
+    await _tap(tester, find.byTooltip('Options for Venice'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('Milan'), findsOneWidget);
     expect(find.text('Venice'), findsNothing);
@@ -335,10 +339,12 @@ void main() {
   testWidgets('Remove city on the route asks first', (tester) async {
     await _openTrips(tester);
     await _tap(tester, find.text('Interrail Summer'));
-    await _tap(tester, find.byTooltip('Remove Venice'));
+    await _tap(tester, find.byTooltip('Options for Venice'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, find.text('Cancel'));
     expect(find.text('Venice'), findsOneWidget);
-    await _tap(tester, find.byTooltip('Remove Venice'));
+    await _tap(tester, find.byTooltip('Options for Venice'));
+    await _tap(tester, find.text('Remove'));
     await _tap(tester, _filled('Remove'));
     expect(find.text('Venice'), findsNothing);
     expect(find.textContaining('€19'), findsWidgets);

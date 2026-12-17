@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../ui/item_menu.dart';
 import '../data/auth_provider.dart';
 import '../data/group_store.dart';
 import '../data/settings_provider.dart';
@@ -263,10 +264,9 @@ class _TripCard extends StatelessWidget {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Remove ${trip.title}',
-              onPressed: () => confirmTripRemoval(context, trip),
-              icon: const Icon(Icons.close, size: 16),
+            ItemMenu(
+              name: trip.title,
+              onRemove: () => confirmTripRemoval(context, trip),
             ),
           ],
         ),

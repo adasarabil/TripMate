@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/auth_provider.dart';
 import '../../data/group_store.dart';
@@ -668,10 +669,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                 ),
                               ),
                             ),
-                            IconButton(
-                              tooltip: 'Remove ${trip.title}',
-                              onPressed: () => _removeTrip(trip),
-                              icon: const Icon(Icons.close, size: 16),
+                            ItemMenu(
+                              name: trip.title,
+                              onRemove: () => _removeTrip(trip),
                             ),
                           ],
                         ),
@@ -749,11 +749,7 @@ class _MemberRow extends StatelessWidget {
               ),
             ),
             if (onRemove != null)
-              IconButton(
-                tooltip: 'Remove $name',
-                onPressed: () => onRemove!(name),
-                icon: const Icon(Icons.close, size: 16),
-              ),
+              ItemMenu(name: name, onRemove: () => onRemove!(name)),
           ],
         ),
       ),
