@@ -100,6 +100,11 @@ abstract final class AppTheme {
         fontWeight: FontWeight.w600,
       ),
     );
+    const navigationLabel = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w400,
+      height: 1.35,
+    );
     final controlShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );
@@ -188,11 +193,15 @@ abstract final class AppTheme {
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         type: BottomNavigationBarType.fixed,
         elevation: 0,
-        backgroundColor: colors.surface,
-        selectedItemColor: colors.primary,
+        backgroundColor: Colors.transparent,
+        selectedItemColor: colors.onPrimaryContainer,
         unselectedItemColor: colors.onSurfaceVariant,
-        selectedLabelStyle: text.labelSmall,
-        unselectedLabelStyle: text.labelSmall,
+        selectedIconTheme: const IconThemeData(size: 23),
+        unselectedIconTheme: const IconThemeData(size: 21),
+        selectedLabelStyle: navigationLabel.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: navigationLabel,
       ),
       tabBarTheme: TabBarThemeData(
         indicatorSize: TabBarIndicatorSize.tab,
