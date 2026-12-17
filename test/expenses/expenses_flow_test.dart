@@ -84,7 +84,20 @@ void main() {
   ) async {
     await _openExpenses(tester);
     expect(find.text('€595.00'), findsOneWidget);
-    expect(find.text('−€28.00'), findsOneWidget);
+    // Ada paid the €95 train tickets and her shares add up to €123,
+    // so she is €28 behind.
+    expect(
+      tester.widget<Text>(find.byKey(const Key('expenses-your-share'))).data,
+      '€123.00',
+    );
+    expect(
+      find.textContaining('You paid €95.00', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Balance −€28.00', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.text('Dinner in Rome'), findsOneWidget);
     expect(find.text('Paid by Naz · split equally (5)'), findsOneWidget);
     expect(find.text('Paid by Ata · custom split'), findsOneWidget);

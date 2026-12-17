@@ -122,6 +122,14 @@ class _ExpensesTabState extends State<ExpensesTab> {
         children: [
           _SummaryCard(
             total: ExpenseFormat.money(spent, currency),
+            yourShare: ExpenseFormat.money(
+              store.shareOfMinor(tripId, userId),
+              currency,
+            ),
+            youPaid: ExpenseFormat.money(
+              store.paidByMinor(tripId, userId),
+              currency,
+            ),
             balance: ExpenseFormat.signedMoney(
               store.balanceOf(tripId, userId),
               currency,
@@ -183,11 +191,15 @@ class _ExpensesTabState extends State<ExpensesTab> {
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
     required this.total,
+    required this.yourShare,
+    required this.youPaid,
     required this.balance,
     required this.onSettleUp,
   });
 
   final String total;
+  final String yourShare;
+  final String youPaid;
   final String balance;
   final VoidCallback onSettleUp;
 
@@ -233,13 +245,14 @@ class _SummaryCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('Your balance', style: muted),
+                      Text('Your share', style: muted),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerRight,
                         child: Text(
-                          balance,
-                          style: theme.textTheme.titleMedium?.copyWith(
+                          yourShare,
+                          key: const Key('expenses-your-share'),
+                          style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: colors.onPrimary,
                           ),
@@ -249,6 +262,54 @@ class _SummaryCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            // What you paid and where that leaves you, on a lighter strip.
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: colors.onPrimary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        style: muted,
+                        children: [
+                          const TextSpan(text: 'You paid '),
+                          TextSpan(
+                            text: youPaid,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: colors.onPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Text.rich(
+                    TextSpan(
+                      style: muted,
+                      children: [
+                        const TextSpan(text: 'Balance '),
+                        TextSpan(
+                          text: balance,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: colors.onPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             FilledButton(
