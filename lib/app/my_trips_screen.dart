@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../ui/item_menu.dart';
 import '../data/auth_provider.dart';
 import '../data/group_store.dart';
 import '../data/settings_provider.dart';
@@ -10,43 +9,18 @@ import '../data/user_store.dart';
 import '../features/notifications/notification_bell.dart';
 import '../models/models.dart';
 import '../ui/app_theme.dart';
-import '../ui/pressable_card.dart';
-import '../ui/list_skeleton.dart';
-import '../ui/trip_cover.dart';
 import '../ui/async_state_view.dart';
+import '../ui/item_menu.dart';
+import '../ui/list_skeleton.dart';
 import '../ui/person_avatar.dart';
+import '../ui/pressable_card.dart';
+import '../ui/trip_cover.dart';
 import 'step22_routes.dart';
 import 'trip_actions.dart';
 
-class MyTripsScreen extends StatefulWidget {
-  const MyTripsScreen({super.key});
-
-  @override
-  State<MyTripsScreen> createState() => _MyTripsScreenState();
-}
-
-class _MyTripsScreenState extends State<MyTripsScreen> {
-  var _openingCreateTrip = false;
-
-  Future<void> _createTrip() async {
-    if (_openingCreateTrip) return;
-    _openingCreateTrip = true;
-    try {
-      final tripId = await Navigator.pushNamed<String>(
-        context,
-        AppRoute.createTrip,
-      );
-      if (!mounted || tripId == null) return;
-      if (context.read<TripStore>().byId(tripId) == null) return;
-      await Navigator.pushNamed<void>(
-        context,
-        AppRoute.tripDetail,
-        arguments: tripId,
-      );
-    } finally {
-      _openingCreateTrip = false;
-    }
-  }
+class MyTripsScreen extends StatelessWidget {
+  const MyTripsScreen({super.key, required this.onCreate});
+  final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +70,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
         emptyTitle: 'No trips yet',
         emptyMessage: 'No trips yet. Tap + to create your first trip.',
         emptyActionLabel: 'Create trip',
-        onEmptyAction: _createTrip,
+        onEmptyAction: onCreate,
         onRetry: store.retryTrips,
         builder: (context) => ListView(
           key: const PageStorageKey('my-trips-list'),
@@ -104,7 +78,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
             AppSpacing.page,
             AppSpacing.lg,
             AppSpacing.page,
-            88,
+            AppSpacing.lg,
           ),
           children: [
             Text(
@@ -152,14 +126,6 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                 ),
             ],
           ],
-        ),
-      ),
-      floatingActionButton: SizedBox.square(
-        dimension: 48,
-        child: FloatingActionButton(
-          tooltip: 'Create trip',
-          onPressed: _createTrip,
-          child: const Icon(Icons.add),
         ),
       ),
     );

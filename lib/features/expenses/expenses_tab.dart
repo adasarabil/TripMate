@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../ui/item_menu.dart';
 import '../../app/step22_routes.dart';
 import '../../data/auth_provider.dart';
 import '../../data/expense_store.dart' show ExpenseStore;
@@ -10,6 +9,7 @@ import '../../data/user_store.dart';
 import '../../models/models.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/async_state_view.dart';
+import '../../ui/item_menu.dart';
 import '../trips/trip_format.dart';
 import 'expenses_common.dart';
 import 'spending_breakdown.dart';
@@ -119,7 +119,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
           AppSpacing.page,
           AppSpacing.lg,
           AppSpacing.page,
-          96,
+          AppSpacing.xxl,
         ),
         children: [
           _SummaryCard(
@@ -176,19 +176,6 @@ class _ExpensesTabState extends State<ExpensesTab> {
             ),
           ),
         ],
-      ),
-      floatingActionButton: SizedBox.square(
-        dimension: 48,
-        child: FloatingActionButton(
-          heroTag: 'expenses-fab',
-          tooltip: 'Add expense',
-          onPressed: () => Navigator.pushNamed<void>(
-            context,
-            AppRoute.addExpense,
-            arguments: ExpenseFormArgs(tripId),
-          ),
-          child: const Icon(Icons.add),
-        ),
       ),
     );
   }

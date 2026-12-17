@@ -42,6 +42,12 @@ void main() {
         .getCenter(find.descendant(of: bar, matching: find.text(label)))
         .dx;
     expect(tester.getBottomLeft(bar).dy, lessThanOrEqualTo(700 - 34));
+    final create = find.byTooltip('Create trip');
+    expect(tester.getCenter(create).dy, closeTo(tester.getCenter(bar).dy, 1));
+    expect(
+      tester.getTopLeft(create).dx,
+      greaterThan(tester.getTopRight(bar).dx),
+    );
     expect(tester.getCenter(indicator).dx, closeTo(tabX('Trips'), 1));
 
     await tester.tap(find.text('Profile'));

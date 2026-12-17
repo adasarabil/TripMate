@@ -2,14 +2,60 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/settings_provider.dart';
+import '../data/trip_store.dart';
 import '../features/expenses/step22_expenses.dart' as expenses;
+import '../features/groups/my_groups_screen.dart' show CreateGroupSheet;
 import '../features/groups/step22_groups.dart' as groups;
 import '../ui/app_theme.dart';
 import 'my_trips_screen.dart';
+import 'step22_routes.dart';
 import 'trip_notifications.dart';
 
-class MainShell extends StatelessWidget {
+class MainShell extends StatefulWidget {
   const MainShell({super.key});
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  var _openingCreateTrip = false;
+
+  Future<void> _createTrip() async {
+    if (_openingCreateTrip) return;
+    _openingCreateTrip = true;
+    try {
+      final tripId = await Navigator.pushNamed<String>(
+        context,
+        AppRoute.createTrip,
+      );
+      if (!mounted || tripId == null) return;
+      if (context.read<TripStore>().byId(tripId) == null) return;
+      await Navigator.pushNamed<void>(
+        context,
+        AppRoute.tripDetail,
+        arguments: tripId,
+      );
+    } finally {
+      _openingCreateTrip = false;
+    }
+  }
+
+  Future<void> _createGroup() async {
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => const CreateGroupSheet(),
+    );
+    if (id != null && mounted) {
+      await Navigator.pushNamed<void>(
+        context,
+        AppRoute.groupDetail,
+        arguments: id,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,13 +73,20 @@ class MainShell extends StatelessWidget {
           transitionBuilder: _tabTransition,
           layoutBuilder: _tabLayout,
           child: switch (activeTab) {
-            AppMainTab.trips => const MyTripsScreen(),
+            AppMainTab.trips => MyTripsScreen(onCreate: _createTrip),
             AppMainTab.groups => groups.groupsTab(),
             AppMainTab.expenses => expenses.expensesOverviewTab(),
             AppMainTab.profile => expenses.profileTab(),
           },
         ),
-        bottomNavigationBar: _MainNavigationBar(activeTab: activeTab),
+        bottomNavigationBar: _MainNavigationBar(
+          activeTab: activeTab,
+          onCreate: switch (activeTab) {
+            AppMainTab.trips => _createTrip,
+            AppMainTab.groups => _createGroup,
+            _ => null,
+          },
+        ),
       ),
     );
   }
@@ -50,7 +103,7 @@ class MainShell extends StatelessWidget {
         ),
       );
 
-  // Outgoing tabs can have a floating button with the same Hero tag.
+  // Only the active page participates in taps, semantics and Hero flights.
   static Widget _tabLayout(Widget? current, List<Widget> previous) => Stack(
     fit: StackFit.expand,
     children: [
@@ -68,7 +121,8 @@ class MainShell extends StatelessWidget {
 }
 
 class _MainNavigationBar extends StatelessWidget {
-  const _MainNavigationBar({required this.activeTab});
+  const _MainNavigationBar({required this.activeTab, required this.onCreate});
+  final VoidCallback? onCreate;
 
   final AppMainTab activeTab;
 
@@ -103,57 +157,89 @@ class _MainNavigationBar extends StatelessWidget {
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        AppSpacing.md,
         AppSpacing.sm,
-        AppSpacing.lg,
+        AppSpacing.md,
         AppSpacing.md,
       ),
       child: Center(
         heightFactor: 1,
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 344),
-          clipBehavior: Clip.antiAlias,
-          decoration: ShapeDecoration(
-            color: colors.surface,
-            shape: StadiumBorder(
-              side: BorderSide(color: colors.outlineVariant),
-            ),
-            shadows: [
-              BoxShadow(
-                color: colors.shadow.withValues(alpha: 0.09),
-                blurRadius: 18,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-          child: Stack(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 356),
+          child: Row(
             children: [
-              Positioned.fill(
-                top: AppSpacing.xs,
-                bottom: AppSpacing.xs,
-                child: AnimatedFractionallySizedBox(
-                  widthFactor: 1 / _items.length,
-                  alignment: AlignmentDirectional(position, 0),
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 280),
-                  curve: Curves.easeOutCubic,
-                  child: DecoratedBox(
-                    key: const Key('main-tab-indicator'),
-                    decoration: ShapeDecoration(
-                      color: colors.primaryContainer,
-                      shape: const StadiumBorder(),
+              Expanded(
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: ShapeDecoration(
+                    color: colors.surface,
+                    shape: StadiumBorder(
+                      side: BorderSide(color: colors.outlineVariant),
                     ),
+                    shadows: [
+                      BoxShadow(
+                        color: colors.shadow.withValues(alpha: 0.09),
+                        blurRadius: 18,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                  ),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        top: AppSpacing.xs,
+                        bottom: AppSpacing.xs,
+                        child: AnimatedFractionallySizedBox(
+                          widthFactor: 1 / _items.length,
+                          alignment: AlignmentDirectional(position, 0),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 280),
+                          curve: Curves.easeOutCubic,
+                          child: DecoratedBox(
+                            key: const Key('main-tab-indicator'),
+                            decoration: ShapeDecoration(
+                              color: colors.primaryContainer,
+                              shape: const StadiumBorder(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      BottomNavigationBar(
+                        currentIndex: activeTab.index,
+                        onTap: (index) => context
+                            .read<SettingsProvider>()
+                            .selectTab(AppMainTab.values[index]),
+                        items: _items,
+                      ),
+                    ],
                   ),
                 ),
               ),
-              BottomNavigationBar(
-                currentIndex: activeTab.index,
-                onTap: (index) => context.read<SettingsProvider>().selectTab(
-                  AppMainTab.values[index],
-                ),
-                items: _items,
+              AnimatedSize(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.centerRight,
+                child: onCreate == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: FloatingActionButton(
+                            tooltip: activeTab == AppMainTab.trips
+                                ? 'Create trip'
+                                : 'Create Group',
+                            onPressed: onCreate,
+                            child: const Icon(Icons.add_rounded),
+                          ),
+                        ),
+                      ),
               ),
             ],
           ),

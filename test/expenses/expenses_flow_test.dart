@@ -18,9 +18,8 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-/// Taps a floating action button. Its tab lives inside the trip's
-/// TabBarView, so ensureVisible would scroll the pages sideways first.
-Future<void> _tapFab(WidgetTester tester, String tooltip) async {
+/// Tap the pinned toolbar without scrolling the expense list.
+Future<void> _tapToolbar(WidgetTester tester, String tooltip) async {
   await tester.tap(find.byTooltip(tooltip));
   await tester.pumpAndSettle();
 }
@@ -108,7 +107,7 @@ void main() {
     tester,
   ) async {
     await _openExpenses(tester);
-    await _tapFab(tester, 'Add expense');
+    await _tapToolbar(tester, 'Add expense');
     await _enter(tester, 'expense-description', 'Bike rental');
     await _enter(tester, 'expense-amount', '300');
     await _tap(tester, find.text('Custom'));
@@ -174,7 +173,7 @@ void main() {
     tester,
   ) async {
     await _openExpenses(tester);
-    await _tapFab(tester, 'Add expense');
+    await _tapToolbar(tester, 'Add expense');
     await _tap(tester, _filled('Save Expense'));
     expect(find.text('Please enter a description'), findsOneWidget);
     expect(find.text('Please enter an amount'), findsOneWidget);
@@ -263,7 +262,7 @@ void main() {
     final service = FakeExpenseService.seeded();
     addTearDown(service.dispose);
     await _openExpenses(tester, expenseStore: _boundStore(service));
-    await _tapFab(tester, 'Add expense');
+    await _tapToolbar(tester, 'Add expense');
     await _enter(tester, 'expense-description', 'Museum tickets');
     await _enter(tester, 'expense-amount', '50');
 
@@ -310,7 +309,7 @@ void main() {
 
   testWidgets('add expense form fits a small phone', (tester) async {
     await _openExpenses(tester, size: const Size(320, 568));
-    await _tapFab(tester, 'Add expense');
+    await _tapToolbar(tester, 'Add expense');
     await _tap(tester, find.text('Custom'));
     await _tap(tester, _filled('Save Expense'));
     expect(tester.takeException(), isNull);

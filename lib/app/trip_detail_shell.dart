@@ -8,8 +8,8 @@ import '../features/discover/step22_discover.dart' as discover;
 import '../features/expenses/step22_expenses.dart' as expenses;
 import '../features/trips/step22_trips.dart' as trips;
 import '../ui/app_theme.dart';
-import '../ui/trip_cover.dart';
 import '../ui/async_state_view.dart';
+import '../ui/trip_cover.dart';
 import 'step22_routes.dart';
 import 'trip_actions.dart';
 
@@ -106,7 +106,7 @@ class _TripDetailShellState extends State<TripDetailShell> {
                   centerTitle: false,
                   titlePadding: const EdgeInsetsDirectional.only(
                     start: 56,
-                    end: 48,
+                    end: 96,
                     bottom: 16,
                   ),
                   expandedTitleScale: 1.18,
@@ -141,6 +141,25 @@ class _TripDetailShellState extends State<TripDetailShell> {
                   ),
                 ),
                 actions: [
+                  ListenableBuilder(
+                    listenable: DefaultTabController.of(context),
+                    builder: (context, _) =>
+                        DefaultTabController.of(context).index == 1
+                        ? IconButton.filled(
+                            tooltip: 'Add expense',
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppColors.indigo,
+                            ),
+                            onPressed: () => Navigator.pushNamed<void>(
+                              context,
+                              AppRoute.addExpense,
+                              arguments: ExpenseFormArgs(trip.id),
+                            ),
+                            icon: const Icon(Icons.add_rounded),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                   PopupMenuButton<void>(
                     tooltip: 'Trip options',
                     itemBuilder: (context) => [
