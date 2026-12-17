@@ -227,6 +227,23 @@ class InMemoryAuthService implements AuthService {
     setCurrentUid(null);
   }
 
+  /// In-memory accounts are verified unless a test turns this off.
+  bool emailVerified = true;
+
+  /// How many verification emails were requested.
+  int verificationEmailsSent = 0;
+
+  @override
+  bool get isEmailVerified => emailVerified;
+
+  @override
+  Future<void> sendEmailVerification() async {
+    verificationEmailsSent++;
+  }
+
+  @override
+  Future<bool> reloadEmailVerified() async => emailVerified;
+
   static String _cleanUsername(String raw) {
     final trimmed = raw.trim();
     return trimmed.startsWith('@') ? trimmed.substring(1).trim() : trimmed;
