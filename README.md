@@ -48,10 +48,19 @@ Screens never call Firebase or SharedPreferences directly; all backend operation
 
 ### Prerequisites
 
-- **Flutter SDK:** `>=3.50.0` (`Dart ^3.14.0`) — see the [Flutter install guide](https://docs.flutter.dev/install).
+- **Flutter SDK:** developed and tested with Flutter `3.50.1` (Dart `3.14.0`); any Flutter `>=3.50.0` works — see the [Flutter install guide](https://docs.flutter.dev/install).
 - An Android emulator, iOS simulator, or physical device.
 
 Firebase client configuration files (`lib/firebase_options.dart`, `android/app/google-services.json`, and `ios/Runner/GoogleService-Info.plist`) for project `tripmate-310` are included in the repository so the app runs out of the box after cloning.
+
+### Data Source Setup
+
+No extra setup is needed to run the app against the team's Firebase project.
+
+- **Firebase Authentication & Cloud Firestore** use project `tripmate-310`, and the security rules are in `firestore.rules`. To run against your own Firebase project instead, run `flutterfire configure`, enable the Email/Password sign-in method, create a Cloud Firestore database, and deploy the rules with `firebase deploy --only firestore:rules`.
+- **Sign-up** accepts any valid email address and requires email verification before the app opens. A verified test account for grading is given in the Step 3 PDF on SUCourse; it is not stored in this repository.
+- **REST APIs** (Open-Meteo for weather, Frankfurter for exchange rates, and Nominatim for geocoding) are public and need no API keys.
+- **SharedPreferences** needs no setup; settings are saved on the device and restored on the next launch.
 
 ### Run Locally
 
