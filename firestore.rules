@@ -19,7 +19,8 @@ service cloud.firestore {
     //   - username: string (required, 1..80 chars)
     //   - usernameLower: string (required, 1..80 chars, already lowercased)
     //   - displayName: string (required, 1..80 chars)
-    //   - email: string (required, valid email, 3..254 chars)
+    //   - email: string (required, valid email, 3..254 chars, must match auth
+    //     token email on create or when changed)
     //   - defaultCurrencyCode: string (required, 3-letter uppercase ISO code)
     //   - createdAt: timestamp | ISO-8601 string | null (optional, immutable)
     //
@@ -203,6 +204,14 @@ service cloud.firestore {
         email.size() >= 3 &&
         email.size() <= 254 &&
         email.matches("^[^\\s@]+@[^\\s@.]+(\\.[^\\s@.]+)+$");
+    }
+
+    function hasMatchingAuthEmail(email) {
+      return isAuthenticated() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        email is string &&
+        email.lower() == request.auth.token.email.lower();
     }
 
     function isValidUrl(url) {
@@ -784,17 +793,17 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if isAuthenticated();
-      // New accounts must use a Gmail or Sabancı University address.
       allow create: if isOwner(uid) &&
         uidUnchanged() &&
-        request.auth.token.email.lower()
-          .matches('.*@(gmail[.]com|sabanciuniv[.]edu)') &&
-        isValidUser(request.resource.data, uid);
+        isValidUser(request.resource.data, uid) &&
+        hasMatchingAuthEmail(request.resource.data.email);
       allow update: if isOwner(uid) &&
         uidNotModified() &&
         areImmutableFieldsUnchanged(['id']) &&
         isOptionalFieldUnchanged('createdAt') &&
-        isValidUser(request.resource.data, uid);
+        isValidUser(request.resource.data, uid) &&
+        (areImmutableFieldsUnchanged(['email']) ||
+          hasMatchingAuthEmail(request.resource.data.email));
       allow delete: if false;
     }
 

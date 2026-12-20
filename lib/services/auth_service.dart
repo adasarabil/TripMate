@@ -1,7 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/app_user.dart';
-import '../models/signup_email.dart';
 import 'service_exception.dart';
 import 'user_service.dart';
 
@@ -97,12 +96,6 @@ class FirebaseAuthService implements AuthService {
     required String password,
     String? displayName,
   }) async {
-    if (!isAllowedSignUpEmail(email)) {
-      throw const AuthFailureException(
-        '$signUpDomainMessage.',
-        code: 'email-domain-not-allowed',
-      );
-    }
     final cleanUsername = _cleanUsername(username);
     final normalizedUsername = normalizeUsernameLookup(cleanUsername);
     if (normalizedUsername.isEmpty) {

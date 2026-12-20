@@ -55,22 +55,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Other email domains are refused before anything is sent
+      // Invalid email syntax is refused before anything is sent
       await tester.enterText(_username, 'brandnew');
-      await tester.enterText(_email, 'brandnew@example.com');
+      await tester.enterText(_email, 'not-an-email');
       await tester.enterText(_password, 'password123');
       await tester.enterText(_confirm, 'password123');
       await _tap(tester, _filled('Create Account'));
-      expect(
-        find.text('Use a @gmail.com or @sabanciuniv.edu address'),
-        findsOneWidget,
-      );
+      expect(find.text('Enter a valid email address'), findsOneWidget);
 
-      // Duplicate email error mapping
+      // Duplicate email error mapping (any valid domain is accepted)
       authService.authError = FirebaseAuthException(
         code: 'email-already-in-use',
       );
-      await tester.enterText(_email, 'brandnew@sabanciuniv.edu');
+      await tester.enterText(_email, 'brandnew@example.com');
       await _tap(tester, _filled('Create Account'));
       expect(
         find.text('An account with this email already exists.'),
@@ -80,7 +77,7 @@ void main() {
 
       // Taken username
       await tester.enterText(_username, 'adasarabil');
-      await tester.enterText(_email, 'brandnew@gmail.com');
+      await tester.enterText(_email, 'brandnew@outlook.com');
       await _tap(tester, _filled('Create Account'));
       expect(find.text('That username is already taken.'), findsOneWidget);
 
@@ -93,7 +90,7 @@ void main() {
         findsOneWidget,
       );
 
-      // Successful sign-up navigates to My Trips
+      // Successful sign-up with any valid domain navigates to My Trips
       authService.authError = null;
       await tester.enterText(_username, 'BrandNew');
       await _tap(tester, _filled('Create Account'));

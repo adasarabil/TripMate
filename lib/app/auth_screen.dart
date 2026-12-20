@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/auth_provider.dart';
-import '../models/signup_email.dart';
 import '../ui/app_theme.dart';
 import 'step22_routes.dart';
 
@@ -166,9 +165,6 @@ class _AuthScreenState extends State<AuthScreen> {
                         final email = (value ?? '').trim();
                         if (!_emailPattern.hasMatch(email)) {
                           return 'Enter a valid email address';
-                        }
-                        if (isSignUp && !isAllowedSignUpEmail(email)) {
-                          return signUpDomainMessage;
                         }
                         return null;
                       },
