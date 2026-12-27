@@ -152,6 +152,19 @@ void main() {
     expect(find.text('Interrail Gang'), findsOneWidget);
   });
 
+  testWidgets('logging out removes only that user\'s draft', (tester) async {
+    await SharedPrefsTripDraftService().save('ada', _complete);
+    await SharedPrefsTripDraftService().save('naz', _complete);
+    await _startApp(tester);
+
+    await AppRoute.logOut(tester.element(find.byType(Scaffold).last));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(await _saved(), isNull);
+    expect(await SharedPrefsTripDraftService().load('naz'), _complete);
+  });
+
   testWidgets('saved values the form cannot offer are ignored', (tester) async {
     await SharedPrefsTripDraftService().save(
       'ada',
