@@ -28,6 +28,7 @@ import 'services/in_memory_user_service.dart';
 import 'services/places_service.dart';
 import 'services/preferences_service.dart';
 import 'services/seed_service.dart';
+import 'services/trip_draft_service.dart';
 import 'services/trip_service.dart';
 import 'services/user_service.dart';
 import 'ui/app_theme.dart';
@@ -104,6 +105,7 @@ class TripMateApp extends StatelessWidget {
     this.userService,
     this.tripStore,
     this.tripService,
+    this.tripDraftService,
     this.groupStore,
     this.groupService,
     this.placesStore,
@@ -124,6 +126,7 @@ class TripMateApp extends StatelessWidget {
   final UserService? userService;
   final TripStore? tripStore;
   final TripService? tripService;
+  final TripDraftService? tripDraftService;
   final GroupStore? groupStore;
   final GroupService? groupService;
   final PlacesStore? placesStore;
@@ -192,6 +195,9 @@ class TripMateApp extends StatelessWidget {
               now: tripService == null ? () => DateTime(2027, 7) : null,
             ),
           ),
+        Provider<TripDraftService>(
+          create: (_) => tripDraftService ?? SharedPrefsTripDraftService(),
+        ),
         if (groupStore != null)
           ChangeNotifierProvider<GroupStore>.value(value: groupStore!)
         else

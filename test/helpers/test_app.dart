@@ -16,6 +16,7 @@ import 'package:tripmate/services/group_service.dart';
 import 'package:tripmate/services/in_memory_auth_service.dart';
 import 'package:tripmate/services/places_service.dart';
 import 'package:tripmate/services/preferences_service.dart';
+import 'package:tripmate/services/trip_draft_service.dart';
 import 'package:tripmate/services/trip_service.dart';
 import 'package:tripmate/services/user_service.dart';
 
@@ -25,6 +26,7 @@ import 'fake_expense_service.dart';
 import 'fake_group_service.dart';
 import 'fake_places_service.dart';
 import 'fake_preferences_service.dart';
+import 'fake_trip_draft_service.dart';
 import 'fake_trip_service.dart';
 import 'fake_user_service.dart';
 
@@ -40,6 +42,7 @@ Widget buildTestApp({
   UserService? userService,
   TripStore? tripStore,
   TripService? tripService,
+  TripDraftService? tripDraftService,
   GroupStore? groupStore,
   GroupService? groupService,
   PlacesStore? placesStore,
@@ -69,6 +72,7 @@ Widget buildTestApp({
     userService: resolvedUserService,
     tripStore: tripStore,
     tripService: tripService ?? FakeTripService.seeded(),
+    tripDraftService: tripDraftService ?? FakeTripDraftService(),
     groupStore: groupStore,
     groupService: groupService ?? FakeGroupService.seeded(),
     placesStore: placesStore,

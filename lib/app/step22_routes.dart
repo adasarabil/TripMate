@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -12,6 +14,7 @@ import '../features/discover/step22_discover.dart' as discover;
 import '../features/expenses/step22_expenses.dart' as expenses;
 import '../features/groups/step22_groups.dart' as groups;
 import '../features/trips/step22_trips.dart' as trips;
+import '../services/trip_draft_service.dart';
 import '../ui/app_feedback.dart';
 import '../ui/app_theme.dart';
 import 'auth_gate.dart';
@@ -62,6 +65,7 @@ abstract final class AppRoute {
 
   /// Clears active Firestore store subscriptions before signing out so listeners
   /// never emit permission errors, then sends the user back to the login screen.
+  /// The user's unfinished New Trip form is removed from the device.
   static Future<void> logOut(BuildContext context) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final colorScheme = Theme.of(context).colorScheme;
@@ -73,12 +77,15 @@ abstract final class AppRoute {
     final tripStore = context.read<TripStore>();
     final groupStore = context.read<GroupStore>();
     final userStore = context.read<UserStore>();
+    final drafts = context.read<TripDraftService>();
+    final uid = auth.currentUid;
 
     expenseStore.clear();
     placesStore.clear();
     tripStore.clear();
     groupStore.clear();
     userStore.clear();
+    if (uid != null) unawaited(drafts.clear(uid));
 
     await auth.signOut();
     settings.selectTab(AppMainTab.trips);

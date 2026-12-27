@@ -95,4 +95,44 @@ void main() {
     expect(provider.currentTab, AppMainTab.groups);
     expect(notified, 1);
   });
+
+  test('the selected tab is open again after a restart', () async {
+    final service = FakePreferencesService();
+    final provider = SettingsProvider(service);
+    await provider.load();
+    provider.selectTab(AppMainTab.expenses);
+    await pumpEventQueue();
+
+    final restarted = SettingsProvider(service);
+    await restarted.load();
+    expect(restarted.currentTab, AppMainTab.expenses);
+  });
+
+  test('a missing or unknown saved tab opens Trips', () async {
+    for (final saved in [null, '', 'budget']) {
+      final service = FakePreferencesService()..savedTab = saved;
+      final provider = SettingsProvider(service);
+      await provider.load();
+      expect(provider.currentTab, AppMainTab.trips, reason: 'saved: $saved');
+      expect(provider.errorMessage, isNull);
+    }
+  });
+
+  test('a tab chosen while settings load is not replaced', () async {
+    final service = FakePreferencesService()..savedTab = 'groups';
+    final provider = SettingsProvider(service);
+    final loading = provider.load();
+    provider.selectTab(AppMainTab.trips);
+    await loading;
+    expect(provider.currentTab, AppMainTab.trips);
+  });
+
+  test('the tab still changes when it cannot be saved', () async {
+    final service = FakePreferencesService()..saveError = StateError('full');
+    final provider = SettingsProvider(service);
+    provider.selectTab(AppMainTab.profile);
+    await pumpEventQueue();
+    expect(provider.currentTab, AppMainTab.profile);
+    expect(service.savedTab, isNull);
+  });
 }
