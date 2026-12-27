@@ -1,8 +1,9 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/model_parsers.dart';
 import '../models/user_preferences.dart';
 
-/// Reads and writes the settings kept on this device.
+/// Reads and writes the settings and small UI state kept on this device.
 abstract interface class PreferencesService {
   /// Loads saved settings. Missing or broken values use the defaults.
   Future<UserPreferences> loadPreferences();
@@ -14,6 +15,12 @@ abstract interface class PreferencesService {
   Future<void> saveNotificationsEnabled(bool enabled);
 
   Future<void> saveDefaultCurrencyCode(String code);
+
+  /// Name of the bottom tab that was open last, or null when none is saved
+  /// or the saved value is broken.
+  Future<String?> loadLastTab();
+
+  Future<void> saveLastTab(String tab);
 }
 
 /// Thrown when the device refuses to store a setting.
@@ -36,6 +43,7 @@ class SharedPrefsPreferencesService implements PreferencesService {
   static const languageCodeKey = 'pref_language_code';
   static const notificationsEnabledKey = 'pref_notifications_enabled';
   static const defaultCurrencyCodeKey = 'pref_default_currency_code';
+  static const lastTabKey = 'state_last_tab';
 
   final Future<SharedPreferences> Function() _instance;
 
@@ -73,6 +81,15 @@ class SharedPrefsPreferencesService implements PreferencesService {
     defaultCurrencyCodeKey,
     UserPreferences.parseCurrencyCode(code),
   );
+
+  @override
+  Future<String?> loadLastTab() async {
+    final prefs = await _instance();
+    return parseOptionalString(prefs.get(lastTabKey));
+  }
+
+  @override
+  Future<void> saveLastTab(String tab) => _setString(lastTabKey, tab);
 
   Future<void> _setString(String key, String value) async {
     final prefs = await _instance();

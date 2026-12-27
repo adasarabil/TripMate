@@ -8,6 +8,9 @@ class FakePreferencesService implements PreferencesService {
   /// What a reload would return.
   UserPreferences saved;
 
+  /// Name of the tab a reload would open.
+  String? savedTab;
+
   /// When set, [loadPreferences] throws it.
   Object? loadError;
 
@@ -39,6 +42,15 @@ class FakePreferencesService implements PreferencesService {
   @override
   Future<void> saveDefaultCurrencyCode(String code) =>
       _save(saved.copyWith(defaultCurrencyCode: code));
+
+  @override
+  Future<String?> loadLastTab() async => savedTab;
+
+  @override
+  Future<void> saveLastTab(String tab) async {
+    if (saveError != null) throw saveError!;
+    savedTab = tab;
+  }
 
   Future<void> _save(UserPreferences next) async {
     saveCount++;

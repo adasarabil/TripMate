@@ -59,6 +59,21 @@ void main() {
     expect(prefs, const UserPreferences.defaults());
   });
 
+  test('the last tab is loaded again after a reload', () async {
+    expect(await SharedPrefsPreferencesService().loadLastTab(), isNull);
+    await SharedPrefsPreferencesService().saveLastTab('groups');
+    expect(await SharedPrefsPreferencesService().loadLastTab(), 'groups');
+  });
+
+  test('a blank or wrong-typed last tab is treated as missing', () async {
+    for (final Object broken in ['  ', 3, true]) {
+      SharedPreferences.setMockInitialValues({
+        SharedPrefsPreferencesService.lastTabKey: broken,
+      });
+      expect(await SharedPrefsPreferencesService().loadLastTab(), isNull);
+    }
+  });
+
   test('unsupported codes are not saved as-is', () async {
     final service = SharedPrefsPreferencesService();
     await service.saveLanguageCode('fr');
