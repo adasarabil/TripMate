@@ -193,7 +193,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'Your account, trips, groups and expenses are stored in '
                           'Cloud Firestore and shared only with the members of your '
                           'groups. Theme, language, notification and currency '
-                          'settings are saved on this device with '
+                          'settings, the last open tab and an unfinished new '
+                          'trip are saved on this device with '
                           'SharedPreferences.',
                     ),
                   ),
