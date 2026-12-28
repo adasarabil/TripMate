@@ -183,6 +183,20 @@ void main() {
     expect(store.nearbyForCity('Nowhere'), isEmpty);
   });
 
+  test('failed nearby places load again when the connection is back', () async {
+    final service = FakePlacesService.seeded()
+      ..readError = const DataServiceException('offline');
+    final store = PlacesStore(service: service);
+    await store.loadNearby('Rome');
+    expect(store.nearbyError('Rome'), isNotNull);
+
+    service.readError = null;
+    await store.retryFailedNearby();
+
+    expect(store.nearbyError('Rome'), isNull);
+    expect(store.nearbyForCity('Rome'), isNotEmpty);
+  });
+
   test('a Turkish city name finds its normalized catalog key', () async {
     final service = FakePlacesService(
       nearby: const [

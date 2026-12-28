@@ -148,6 +148,11 @@ class FirestorePlacesService implements PlacesService {
         var snapshot = await _nearby
             .where('cityKey', isEqualTo: normalizedKey)
             .get();
+        // An empty answer from the cache only means this city was never
+        // loaded, not that it has no places.
+        if (snapshot.docs.isEmpty && snapshot.metadata.isFromCache) {
+          throw offlineException();
+        }
         if (snapshot.docs.isEmpty && !_catalogChecked && _seedService != null) {
           _catalogChecked = true;
           try {

@@ -144,6 +144,13 @@ class PlacesStore extends ChangeNotifier {
     _notify();
   }
 
+  /// Loads every nearby catalog that failed again, for example when the
+  /// connection is back.
+  Future<void> retryFailedNearby() => Future.wait([
+    for (final entry in _nearby.entries.toList())
+      if (entry.value.error != null) loadNearby(entry.key),
+  ]);
+
   Future<void> retryNearby(String cityName) {
     _nearby.remove(NearbyPlace.normalizeCityKey(cityName));
     _notify();

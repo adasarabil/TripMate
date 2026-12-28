@@ -156,8 +156,9 @@ class TripMateApp extends StatelessWidget {
           Provider<AuthService>.value(value: authService!)
         else
           Provider<AuthService>(
-            create: (context) =>
-                InMemoryAuthService.seeded(userService: context.read<UserService>()),
+            create: (context) => InMemoryAuthService.seeded(
+              userService: context.read<UserService>(),
+            ),
           ),
         if (settingsProvider != null)
           ChangeNotifierProvider<SettingsProvider>.value(
@@ -244,18 +245,20 @@ class TripMateApp extends StatelessWidget {
         );
         return _SessionBinder(
           child: _TripLogsBinder(
-            child: MaterialApp(
-              title: 'TripMate',
-              debugShowCheckedModeBanner: false,
-              theme: AppTheme.light,
-              darkTheme: AppTheme.dark,
-              themeMode: themeMode,
-              locale: Locale(languageCode),
-              navigatorKey: navigatorKey,
-              initialRoute: initialRoute,
-              onGenerateRoute: AppRoute.generate,
-              builder: (context, child) =>
-                  OfflineBanner(child: child ?? const SizedBox.shrink()),
+            child: _ReconnectBinder(
+              child: MaterialApp(
+                title: 'TripMate',
+                debugShowCheckedModeBanner: false,
+                theme: AppTheme.light,
+                darkTheme: AppTheme.dark,
+                themeMode: themeMode,
+                locale: Locale(languageCode),
+                navigatorKey: navigatorKey,
+                initialRoute: initialRoute,
+                onGenerateRoute: AppRoute.generate,
+                builder: (context, child) =>
+                    OfflineBanner(child: child ?? const SizedBox.shrink()),
+              ),
             ),
           ),
         );
@@ -280,7 +283,9 @@ class _SessionBinderState extends State<_SessionBinder> {
   String? _seededUserKey;
 
   void _syncSession(String? uid, AppUser? user) {
-    final userKey = user == null ? null : '${user.id}:${user.defaultCurrencyCode}';
+    final userKey = user == null
+        ? null
+        : '${user.id}:${user.defaultCurrencyCode}';
     if (uid == _boundUid && userKey == _seededUserKey) {
       return;
     }
@@ -326,6 +331,33 @@ class _SessionBinderState extends State<_SessionBinder> {
       ),
     );
     _syncSession(session.uid, session.user);
+    return widget.child;
+  }
+}
+
+/// Loads what failed while offline again once the connection is back. Live
+/// Firestore lists refresh by themselves; the nearby catalog is read once.
+class _ReconnectBinder extends StatefulWidget {
+  const _ReconnectBinder({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ReconnectBinder> createState() => _ReconnectBinderState();
+}
+
+class _ReconnectBinderState extends State<_ReconnectBinder> {
+  var _wasOffline = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final offline = context.select((ConnectionStore s) => s.isOffline);
+    if (_wasOffline && !offline) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.read<PlacesStore>().retryFailedNearby();
+      });
+    }
+    _wasOffline = offline;
     return widget.child;
   }
 }
