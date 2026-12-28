@@ -23,19 +23,27 @@ class ConnectionStore extends ChangeNotifier {
   ConnectionStore({
     required this._service,
     this.offlineDelay = const Duration(seconds: 3),
+    this._now = DateTime.now,
   });
 
   final ConnectionService _service;
   final Duration offlineDelay;
+  final DateTime Function() _now;
 
   ConnectionStatus _status = ConnectionStatus.online;
   StreamSubscription<bool>? _subscription;
   Timer? _offlineTimer;
   String? _boundUid;
   int _syncRun = 0;
+  bool _serverSeen = false;
+  DateTime? _lastOnlineAt;
 
   ConnectionStatus get status => _status;
   bool get isOffline => _status == ConnectionStatus.offline;
+  /// When the server was last reached, or null while online and when it has
+  /// not been reached since the app started.
+  DateTime? get lastOnlineAt => _lastOnlineAt;
+
   bool get isSyncing => _status == ConnectionStatus.syncing;
 
   /// Starts watching the connection for [uid]. Calling it again with the
@@ -60,6 +68,7 @@ class ConnectionStore extends ChangeNotifier {
 
   void _onOnlineChanged(bool online) {
     if (!online) {
+      if (_serverSeen) _lastOnlineAt ??= _now();
       if (_status == ConnectionStatus.offline || _offlineTimer != null) return;
       _syncRun++;
       _offlineTimer = Timer(offlineDelay, () {
@@ -69,6 +78,8 @@ class ConnectionStore extends ChangeNotifier {
       return;
     }
 
+    _serverSeen = true;
+    _lastOnlineAt = null;
     _offlineTimer?.cancel();
     _offlineTimer = null;
     if (_status == ConnectionStatus.offline) {
@@ -96,6 +107,8 @@ class ConnectionStore extends ChangeNotifier {
     _offlineTimer?.cancel();
     _offlineTimer = null;
     _boundUid = null;
+    _serverSeen = false;
+    _lastOnlineAt = null;
     _syncRun++;
   }
 

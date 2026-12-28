@@ -18,6 +18,11 @@ class OfflineBanner extends StatelessWidget {
     final status = context.select((ConnectionStore store) => store.status);
     if (status == ConnectionStatus.online) return child;
 
+    final lastOnline = context.read<ConnectionStore>().lastOnlineAt;
+    final savedData = lastOnline == null
+        ? 'Showing saved data, which may be out of date.'
+        : 'Showing data from '
+              '${TimeOfDay.fromDateTime(lastOnline).format(context)}.';
     final offline = status == ConnectionStatus.offline;
     final colors = Theme.of(context).colorScheme;
     return Column(
@@ -48,7 +53,8 @@ class OfflineBanner extends StatelessWidget {
                   Expanded(
                     child: Text(
                       offline
-                          ? "You're offline. Changes will sync when you're back online."
+                          ? "You're offline. $savedData Changes will sync when "
+                                "you're back online."
                           : 'Back online. Syncing your changes…',
                       key: const Key('offline-banner-text'),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(

@@ -96,4 +96,21 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     expect(store.status, ConnectionStatus.online);
   });
+
+  testWidgets('remembers when the server was last reached', (tester) async {
+    final lostAt = DateTime(2027, 7, 1, 14, 5);
+    final timed = ConnectionStore(service: service, now: () => lostAt);
+    addTearDown(timed.dispose);
+    timed.bindUser('u1');
+    await tester.pump();
+    expect(timed.lastOnlineAt, isNull);
+
+    service.setOnline(false);
+    await tester.pump(const Duration(seconds: 3));
+    expect(timed.lastOnlineAt, lostAt);
+
+    service.setOnline(true);
+    await tester.pump();
+    expect(timed.lastOnlineAt, isNull);
+  });
 }
