@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/connection_store.dart';
+import '../features/trips/trip_format.dart';
 import 'app_theme.dart';
 
 /// Shows a strip above every screen while the app is offline or syncing.
@@ -21,8 +22,7 @@ class OfflineBanner extends StatelessWidget {
     final lastOnline = context.read<ConnectionStore>().lastOnlineAt;
     final savedData = lastOnline == null
         ? 'Showing saved data, which may be out of date.'
-        : 'Showing data from '
-              '${TimeOfDay.fromDateTime(lastOnline).format(context)}.';
+        : 'Showing data from ${TripFormat.savedAt(lastOnline)}.';
     final offline = status == ConnectionStatus.offline;
     final colors = Theme.of(context).colorScheme;
     return Column(

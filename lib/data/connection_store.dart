@@ -40,11 +40,11 @@ class ConnectionStore extends ChangeNotifier {
 
   ConnectionStatus get status => _status;
   bool get isOffline => _status == ConnectionStatus.offline;
+  bool get isSyncing => _status == ConnectionStatus.syncing;
+
   /// When the server was last reached, or null while online and when it has
   /// not been reached since the app started.
   DateTime? get lastOnlineAt => _lastOnlineAt;
-
-  bool get isSyncing => _status == ConnectionStatus.syncing;
 
   /// Starts watching the connection for [uid]. Calling it again with the
   /// same user does nothing.
