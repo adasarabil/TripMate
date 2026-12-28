@@ -28,6 +28,12 @@ Ada fixed these three bugs while working on 5.2 (Caching and Offline Support). T
 - **Commit:** [ccb3f84](https://github.com/adasarabil/TripMate/commit/ccb3f849e481cf11fea8002bd9a5c1a91a45f16b)
 - **Test:** `test/connection/logout_cache_test.dart` (uses a fake cache)
 
-## Still to check
+## Checked on an Android emulator
 
-The automated tests pass, but these fixes have not been tried on an emulator or a real device yet. Check above all that a second account does not see the first account's data after logout.
+Tried on 28 December 2026 in airplane mode, with local test servers and two test accounts instead of the real Firebase project:
+
+- An expense saved offline closed the form and reached the server after reconnecting.
+- Joining a group offline stopped with a message.
+- After logout, the first account's trip, expense and weather were gone from the app's files on the device, and the second account saw none of them.
+
+Bug 2 is only covered by the automated test. A real phone has not been tried.
