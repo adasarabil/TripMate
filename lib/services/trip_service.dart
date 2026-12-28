@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/city_stop.dart';
 import '../models/transport_option.dart';
 import '../models/trip.dart';
+import 'firestore_offline.dart';
 import 'service_exception.dart';
 
 /// Reads and writes trips, their city stops and their transport options.
@@ -127,26 +128,31 @@ class FirestoreTripService implements TripService {
             'tripIds': FieldValue.arrayUnion([ref.id]),
           });
         }
-        await batch.commit();
+        await sendOrQueue(batch.commit());
         return ref.id;
       });
 
   @override
   Future<void> updateTrip(Trip trip) => _guard(
     'Could not update the trip.',
-    () => _trips.doc(trip.id).set(trip.toMap()),
+    () => sendOrQueue(_trips.doc(trip.id).set(trip.toMap())),
   );
 
   @override
   Future<void> deleteTrip(String tripId) =>
       _guard('Could not delete the trip.', () async {
         final tripRef = _trips.doc(tripId);
-        final tripDoc = await tripRef.get();
+        // Read from the server: the cache may not hold every record under the
+        // trip, and those would be left behind.
+        const server = GetOptions(source: Source.server);
+        final tripDoc = await requireServer(() => tripRef.get(server));
 
         // Children first, so nothing is left behind without its trip.
         final children = <DocumentReference<Map<String, dynamic>>>[];
         for (final name in tripSubcollections) {
-          final snapshot = await tripRef.collection(name).get();
+          final snapshot = await requireServer(
+            () => tripRef.collection(name).get(server),
+          );
           children.addAll(snapshot.docs.map((doc) => doc.reference));
         }
         for (var i = 0; i < children.length; i += _batchLimit) {
@@ -154,7 +160,7 @@ class FirestoreTripService implements TripService {
           for (final ref in children.skip(i).take(_batchLimit)) {
             batch.delete(ref);
           }
-          await batch.commit();
+          await sendOrQueue(batch.commit());
         }
 
         final batch = _db.batch()..delete(tripRef);
@@ -164,13 +170,15 @@ class FirestoreTripService implements TripService {
             'tripIds': FieldValue.arrayRemove([tripId]),
           });
         }
-        await batch.commit();
+        await sendOrQueue(batch.commit());
       });
 
   @override
   Future<void> saveStops(String tripId, List<CityStop> stops) => _guard(
     'Could not save the route.',
-    () => _trips.doc(tripId).update({'stops': _stopMaps(stops)}),
+    () => sendOrQueue(
+      _trips.doc(tripId).update({'stops': _stopMaps(stops)}),
+    ),
   );
 
   @override
@@ -198,7 +206,7 @@ class FirestoreTripService implements TripService {
       for (final ref in refs.skip(start).take(_batchLimit)) {
         batch.delete(ref);
       }
-      await batch.commit();
+      await sendOrQueue(batch.commit());
       start += _batchLimit;
     }
     final batch = _db.batch();
@@ -206,7 +214,7 @@ class FirestoreTripService implements TripService {
       batch.delete(ref);
     }
     batch.update(_trips.doc(tripId), {'stops': _stopMaps(remainingStops)});
-    await batch.commit();
+    await sendOrQueue(batch.commit());
   });
 
   @override
@@ -230,14 +238,14 @@ class FirestoreTripService implements TripService {
   Future<String> addTransportOption(TransportOption option) =>
       _guard('Could not save the transport option.', () async {
         final ref = _options(option.tripId).doc();
-        await ref.set(option.copyWith(id: ref.id).toMap());
+        await sendOrQueue(ref.set(option.copyWith(id: ref.id).toMap()));
         return ref.id;
       });
 
   @override
   Future<void> deleteTransportOption(String tripId, String optionId) => _guard(
     'Could not delete the transport option.',
-    () => _options(tripId).doc(optionId).delete(),
+    () => sendOrQueue(_options(tripId).doc(optionId).delete()),
   );
 
   static List<Map<String, dynamic>> _stopMaps(List<CityStop> stops) => [

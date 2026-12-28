@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/expense.dart';
 import '../models/model_parsers.dart';
+import 'firestore_offline.dart';
 import 'service_exception.dart';
 
 /// Reads and writes shared expenses and settlement status for trips.
@@ -82,7 +83,7 @@ class FirestoreExpenseService implements ExpenseService {
         final batch = _db.batch()
           ..set(ref, expense.copyWith(id: ref.id).toMap())
           ..set(_settlementDoc(expense.tripId), const {'paidKeys': <String>[]});
-        await batch.commit();
+        await sendOrQueue(batch.commit());
         return ref.id;
       });
 
@@ -92,7 +93,7 @@ class FirestoreExpenseService implements ExpenseService {
         final batch = _db.batch()
           ..set(_expenses(expense.tripId).doc(expense.id), expense.toMap())
           ..set(_settlementDoc(expense.tripId), const {'paidKeys': <String>[]});
-        await batch.commit();
+        await sendOrQueue(batch.commit());
       });
 
   @override
@@ -101,7 +102,7 @@ class FirestoreExpenseService implements ExpenseService {
         final batch = _db.batch()
           ..delete(_expenses(tripId).doc(expenseId))
           ..set(_settlementDoc(tripId), const {'paidKeys': <String>[]});
-        await batch.commit();
+        await sendOrQueue(batch.commit());
       });
 
   @override
@@ -124,15 +125,19 @@ class FirestoreExpenseService implements ExpenseService {
   Future<void> markSettlementPaid(String tripId, String settlementKey) =>
       _guard(
         'Could not mark the transfer as paid.',
-        () => _settlementDoc(tripId).set({
-          'paidKeys': FieldValue.arrayUnion([settlementKey]),
-        }, SetOptions(merge: true)),
+        () => sendOrQueue(
+          _settlementDoc(tripId).set({
+            'paidKeys': FieldValue.arrayUnion([settlementKey]),
+          }, SetOptions(merge: true)),
+        ),
       );
 
   @override
   Future<void> clearPaidSettlements(String tripId) => _guard(
     'Could not reset settlement status.',
-    () => _settlementDoc(tripId).set(const {'paidKeys': <String>[]}),
+    () => sendOrQueue(
+      _settlementDoc(tripId).set(const {'paidKeys': <String>[]}),
+    ),
   );
 
   static Future<T> _guard<T>(

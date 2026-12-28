@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/group.dart';
 import '../models/group_activity.dart';
 import '../models/model_parsers.dart';
+import 'firestore_offline.dart';
 import 'service_exception.dart';
 
 /// Reads and writes travel groups and their invite codes.
@@ -135,7 +136,11 @@ class FirestoreGroupService implements GroupService {
   Future<String?> resolveGroupIdByInviteCode(String normalizedCode) async {
     if (normalizedCode.isEmpty) return null;
     return _guard('Could not check the invite code.', () async {
-      final doc = await _inviteCodes.doc(normalizedCode).get();
+      final doc = await requireServer(
+        () => _inviteCodes
+            .doc(normalizedCode)
+            .get(const GetOptions(source: Source.server)),
+      );
       return parseOptionalString(doc.data()?['groupId']);
     });
   }
@@ -163,7 +168,7 @@ class FirestoreGroupService implements GroupService {
     final batch = _db.batch()
       ..set(ref, group.toMap())
       ..set(_inviteCodes.doc(code), {'groupId': ref.id, 'ownerId': ownerId});
-    await batch.commit();
+    await sendOrQueue(batch.commit());
     return ref.id;
   });
 
@@ -175,17 +180,21 @@ class FirestoreGroupService implements GroupService {
     int? colorIndex,
   }) => _guard(
     'Could not update the group.',
-    () => _groups.doc(groupId).update({
-      'name': name,
-      'emoji': emoji ?? FieldValue.delete(),
-      'colorIndex': colorIndex ?? FieldValue.delete(),
-    }),
+    () => sendOrQueue(
+      _groups.doc(groupId).update({
+        'name': name,
+        'emoji': emoji ?? FieldValue.delete(),
+        'colorIndex': colorIndex ?? FieldValue.delete(),
+      }),
+    ),
   );
 
   @override
   Future<void> transferOwnership(String groupId, String newOwnerId) => _guard(
     'Could not change the owner.',
-    () => _groups.doc(groupId).update({'ownerId': newOwnerId}),
+    () => sendOrQueue(
+      _groups.doc(groupId).update({'ownerId': newOwnerId}),
+    ),
   );
 
   @override
@@ -196,17 +205,19 @@ class FirestoreGroupService implements GroupService {
 
         final ref = _groups.doc(groupId);
         try {
-          await ref.update({
-            'memberIds': FieldValue.arrayUnion([userId]),
-            'hiddenByUserIds': FieldValue.arrayRemove([userId]),
-          });
+          await requireServer(
+            () => ref.update({
+              'memberIds': FieldValue.arrayUnion([userId]),
+              'hiddenByUserIds': FieldValue.arrayRemove([userId]),
+            }),
+          );
         } on FirebaseException catch (e) {
           // The code still exists but its group was deleted.
           if (e.code == 'not-found') return null;
           rethrow;
         }
 
-        final group = await getGroup(groupId);
+        final group = await _getGroupFromServer(groupId);
         if (group == null) return null;
         await _syncTripMembers(group.tripIds, userId, add: true);
         return group;
@@ -227,19 +238,24 @@ class FirestoreGroupService implements GroupService {
   @override
   Future<void> leaveGroup(String groupId, String userId) => _guard(
     'Could not leave the group.',
-    () => _groups.doc(groupId).update({
-      'hiddenByUserIds': FieldValue.arrayUnion([userId]),
-    }),
+    () => sendOrQueue(
+      _groups.doc(groupId).update({
+        'hiddenByUserIds': FieldValue.arrayUnion([userId]),
+      }),
+    ),
   );
 
   @override
   Future<void> deleteGroup(String groupId) =>
       _guard('Could not delete the group.', () async {
-        final group = await getGroup(groupId);
+        final group = await _getGroupFromServer(groupId);
         if (group == null) return;
 
         // Firestore does not delete subcollections with their parent.
-        final activity = await _activity(groupId).get();
+        final activity = await requireServer(
+          () => _activity(groupId)
+              .get(const GetOptions(source: Source.server)),
+        );
         final batch = _db.batch();
         for (final doc in activity.docs) {
           batch.delete(doc.reference);
@@ -248,7 +264,7 @@ class FirestoreGroupService implements GroupService {
         if (group.inviteCode.isNotEmpty) {
           batch.delete(_inviteCodes.doc(group.inviteCode));
         }
-        await batch.commit();
+        await sendOrQueue(batch.commit());
       });
 
   @override
@@ -282,10 +298,12 @@ class FirestoreGroupService implements GroupService {
             ? collection.doc()
             : collection.doc(activity.id);
         // A Timestamp keeps the feed in order when sorted by Firestore.
-        await ref.set({
-          ...activity.copyWith(id: ref.id).toMap(),
-          'createdAt': Timestamp.fromDate(activity.createdAt),
-        });
+        await sendOrQueue(
+          ref.set({
+            ...activity.copyWith(id: ref.id).toMap(),
+            'createdAt': Timestamp.fromDate(activity.createdAt),
+          }),
+        );
       });
 
   /// Runs a Firestore call and turns its errors into a
@@ -301,13 +319,25 @@ class FirestoreGroupService implements GroupService {
     }
   }
 
+  /// The group as it is on the server. Changes that also touch its trips,
+  /// members or invite code must not start from an outdated cached copy.
+  Future<Group?> _getGroupFromServer(String groupId) async {
+    final doc = await requireServer(
+      () => _groups
+          .doc(groupId)
+          .get(const GetOptions(source: Source.server)),
+    );
+    final data = doc.data();
+    return data == null ? null : Group.fromMap(data, id: doc.id);
+  }
+
   /// Updates the group and all of its trips in one batch.
   Future<void> _changeMember(
     String groupId,
     String userId, {
     required bool add,
   }) async {
-    final group = await getGroup(groupId);
+    final group = await _getGroupFromServer(groupId);
     if (group == null) {
       throw const DataServiceException(
         'This group no longer exists.',
@@ -321,7 +351,7 @@ class FirestoreGroupService implements GroupService {
     for (final tripId in group.tripIds) {
       batch.update(_trips.doc(tripId), {'memberIds': change});
     }
-    await batch.commit();
+    await sendOrQueue(batch.commit());
   }
 
   /// Updates single trip documents by ID; trips are never queried by group.
@@ -336,7 +366,7 @@ class FirestoreGroupService implements GroupService {
     for (final tripId in tripIds) {
       batch.update(_trips.doc(tripId), {'memberIds': change});
     }
-    await batch.commit();
+    await sendOrQueue(batch.commit());
   }
 
   static FieldValue _arrayChange(String userId, {required bool add}) =>
@@ -346,7 +376,11 @@ class FirestoreGroupService implements GroupService {
   Future<String> _newUniqueInviteCode() async {
     for (var attempt = 0; attempt < _maxCodeAttempts; attempt++) {
       final code = 'TRP-${_randomChars(4)}';
-      final existing = await _inviteCodes.doc(code).get();
+      final existing = await requireServer(
+        () => _inviteCodes
+            .doc(code)
+            .get(const GetOptions(source: Source.server)),
+      );
       if (!existing.exists) return code;
     }
     throw const DataServiceException('Could not create a unique invite code.');

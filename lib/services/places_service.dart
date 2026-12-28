@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/activity.dart';
 import '../models/nearby_place.dart';
 import '../models/place_log.dart';
+import 'firestore_offline.dart';
 import 'seed_service.dart';
 import 'service_exception.dart';
 
@@ -85,20 +86,22 @@ class FirestorePlacesService implements PlacesService {
   Future<String> addActivity(Activity activity) =>
       _guard('Could not save the activity.', () async {
         final ref = _activities(activity.tripId).doc();
-        await ref.set(activity.copyWith(id: ref.id).toMap());
+        await sendOrQueue(ref.set(activity.copyWith(id: ref.id).toMap()));
         return ref.id;
       });
 
   @override
   Future<void> updateActivity(Activity activity) => _guard(
     'Could not update the activity.',
-    () => _activities(activity.tripId).doc(activity.id).set(activity.toMap()),
+    () => sendOrQueue(
+      _activities(activity.tripId).doc(activity.id).set(activity.toMap()),
+    ),
   );
 
   @override
   Future<void> deleteActivity(String tripId, String activityId) => _guard(
     'Could not delete the activity.',
-    () => _activities(tripId).doc(activityId).delete(),
+    () => sendOrQueue(_activities(tripId).doc(activityId).delete()),
   );
 
   @override
@@ -121,20 +124,20 @@ class FirestorePlacesService implements PlacesService {
   Future<String> addPlaceLog(PlaceLog log) =>
       _guard('Could not save the place log.', () async {
         final ref = _logs(log.tripId).doc();
-        await ref.set(log.copyWith(id: ref.id).toMap());
+        await sendOrQueue(ref.set(log.copyWith(id: ref.id).toMap()));
         return ref.id;
       });
 
   @override
   Future<void> updatePlaceLog(PlaceLog log) => _guard(
     'Could not update the place log.',
-    () => _logs(log.tripId).doc(log.id).set(log.toMap()),
+    () => sendOrQueue(_logs(log.tripId).doc(log.id).set(log.toMap())),
   );
 
   @override
   Future<void> deletePlaceLog(String tripId, String logId) => _guard(
     'Could not delete the place log.',
-    () => _logs(tripId).doc(logId).delete(),
+    () => sendOrQueue(_logs(tripId).doc(logId).delete()),
   );
 
   @override

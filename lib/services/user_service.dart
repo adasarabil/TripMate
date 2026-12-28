@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/app_user.dart';
 import '../models/user_preferences.dart';
+import 'firestore_offline.dart';
 import 'service_exception.dart';
 
 /// Reads and writes user profiles stored in the `users` collection.
@@ -133,10 +134,12 @@ class FirestoreUserService implements UserService {
     final normalized = normalizeUsernameLookup(username);
     if (normalized.isEmpty) return null;
     try {
-      final snapshot = await _users
-          .where('usernameLower', isEqualTo: normalized)
-          .limit(1)
-          .get();
+      final snapshot = await requireServer(
+        () => _users
+            .where('usernameLower', isEqualTo: normalized)
+            .limit(1)
+            .get(const GetOptions(source: Source.server)),
+      );
       if (snapshot.docs.isEmpty) return null;
       final doc = snapshot.docs.first;
       return AppUser.fromMap(doc.data(), id: doc.id);
@@ -162,7 +165,9 @@ class FirestoreUserService implements UserService {
       if (user.createdAt == null) {
         payload.remove('createdAt');
       }
-      await _users.doc(normalizedId).set(payload, SetOptions(merge: true));
+      await sendOrQueue(
+        _users.doc(normalizedId).set(payload, SetOptions(merge: true)),
+      );
     } catch (error) {
       throw mapFirestoreException(
         error,
@@ -182,9 +187,11 @@ class FirestoreUserService implements UserService {
     }
     final normalizedCode = UserPreferences.parseCurrencyCode(code);
     try {
-      await _users.doc(normalizedUid).update({
-        'defaultCurrencyCode': normalizedCode,
-      });
+      await sendOrQueue(
+        _users.doc(normalizedUid).update({
+          'defaultCurrencyCode': normalizedCode,
+        }),
+      );
     } catch (error) {
       throw mapFirestoreException(
         error,
