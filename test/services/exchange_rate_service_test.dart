@@ -60,17 +60,15 @@ void main() {
         );
       });
       final service = FrankfurterExchangeRateService(client: client);
-      expect(await service.rate('chf', 'EUR'), 1.0756);
-      expect(await service.rate('CHF', 'eur'), 1.0756);
+      expect((await service.rate('chf', 'EUR')).value, 1.0756);
+      expect((await service.rate('CHF', 'eur')).value, 1.0756);
       expect(calls, 1);
     });
 
     test('the same currency is 1 without a request', () async {
       final client = MockClient((_) async => fail('no request expected'));
-      expect(
-        await FrankfurterExchangeRateService(client: client).rate('EUR', 'EUR'),
-        1,
-      );
+      final service = FrankfurterExchangeRateService(client: client);
+      expect((await service.rate('EUR', 'EUR')).value, 1);
     });
 
     test('a failed or broken answer becomes a readable error', () async {

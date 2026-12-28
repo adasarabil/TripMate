@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/step22_routes.dart';
+import '../../data/connection_store.dart';
 import '../../data/trip_store.dart' show TripStore;
 import '../../models/models.dart';
 import '../../services/geocoding_service.dart';
@@ -42,6 +43,7 @@ class _TripWeatherScreenState extends State<TripWeatherScreen> {
   );
 
   final _states = <String, _StopState>{};
+  var _wasOffline = false;
 
   @override
   void initState() {
@@ -49,6 +51,25 @@ class _TripWeatherScreenState extends State<TripWeatherScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _load();
     });
+  }
+
+  /// Loads the weather again when the connection is back and some of it is
+  /// missing or was saved earlier.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final offline = Provider.of<ConnectionStore>(context).isOffline;
+    if (_wasOffline && !offline) {
+      final outdated = _states.values.any(
+        (state) => state.error != null || state.weather?.savedAt != null,
+      );
+      if (outdated) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _load();
+        });
+      }
+    }
+    _wasOffline = offline;
   }
 
   Future<void> _load() async {
@@ -242,6 +263,23 @@ class _StopWeatherCard extends StatelessWidget {
                 key: Key('weather-source-${stop.id}'),
                 style: muted,
               ),
+              if (weather.savedAt case final savedAt?)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Saved ${TripFormat.savedAt(savedAt)}. May be out of '
+                        'date.',
+                        key: Key('weather-saved-${stop.id}'),
+                        style: muted,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: onRetry,
+                      child: const Text('Refresh'),
+                    ),
+                  ],
+                ),
               const SizedBox(height: AppSpacing.xs),
               for (final day in weather.days)
                 _DayRow(day: day, source: weather.source),

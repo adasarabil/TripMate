@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../models/model_parsers.dart';
+import 'response_cache.dart';
 import 'service_exception.dart';
 
 /// Where the days of a [StopWeather] come from.
@@ -43,14 +45,65 @@ class DailyWeather {
 
   /// Rain in millimetres (measured days only).
   final double? rainMm;
+
+  Map<String, dynamic> toMap() => {
+    'day': formatDateOnly(day),
+    'code': code,
+    'maxC': maxC,
+    'minC': minC,
+    'rainChance': ?rainChance,
+    'rainMm': ?rainMm,
+  };
+
+  /// The day saved in [map], or null when a required value is missing.
+  static DailyWeather? tryFromMap(Map<String, dynamic> map) {
+    final day = DateTime.tryParse(parseString(map['day']));
+    final code = map['code'];
+    final maxC = map['maxC'];
+    final minC = map['minC'];
+    if (day == null || code is! num || maxC is! num || minC is! num) {
+      return null;
+    }
+    final rainChance = map['rainChance'];
+    final rainMm = map['rainMm'];
+    return DailyWeather(
+      day: day,
+      code: code.round(),
+      maxC: maxC.toDouble(),
+      minC: minC.toDouble(),
+      rainChance: rainChance is num ? rainChance.round() : null,
+      rainMm: rainMm is num ? rainMm.toDouble() : null,
+    );
+  }
 }
 
 /// The weather for the days of one city stop.
 class StopWeather {
-  const StopWeather({required this.source, required this.days});
+  const StopWeather({required this.source, required this.days, this.savedAt});
 
   final WeatherSource source;
   final List<DailyWeather> days;
+
+  /// When this answer was received, set only when it could not be refreshed
+  /// and may be out of date.
+  final DateTime? savedAt;
+
+  Map<String, dynamic> toMap() => {
+    'source': source.name,
+    'days': [for (final day in days) day.toMap()],
+  };
+
+  /// The weather in a [saved] answer, or null when it is broken or empty.
+  static StopWeather? tryFromSaved(SavedResponse saved) {
+    final source = WeatherSource.values.asNameMap()[saved.data['source']];
+    final rawDays = saved.data['days'];
+    if (source == null || rawDays is! List) return null;
+    final days = [
+      for (final raw in rawDays) ?DailyWeather.tryFromMap(parseMap(raw)),
+    ];
+    if (days.isEmpty) return null;
+    return StopWeather(source: source, days: days, savedAt: saved.savedAt);
+  }
 }
 
 /// Looks up daily weather for a place and a range of days.
@@ -67,11 +120,16 @@ abstract interface class WeatherService {
 }
 
 /// [WeatherService] backed by Open-Meteo, which is free and needs no API
-/// key. Answers are kept in memory for the rest of the session.
+/// key. Answers are kept in memory for the rest of the session, and the last
+/// one of each stop is saved on the device for when a request fails.
 class OpenMeteoWeatherService implements WeatherService {
-  OpenMeteoWeatherService({this._client});
+  OpenMeteoWeatherService({
+    this._client,
+    this._saved = const ResponseCache(),
+  });
 
   final http.Client? _client;
+  final ResponseCache _saved;
   final _cache = <String, StopWeather>{};
 
   /// The forecast reaches 16 days ahead, today included.
@@ -131,6 +189,10 @@ class OpenMeteoWeatherService implements WeatherService {
     final cached = _cache[key];
     if (cached != null) return cached;
 
+    // Unlike [key] this does not depend on today, so an answer saved on an
+    // earlier day is still found.
+    final savedKey = 'weather_$lat,$lon,${_iso(first)},${_iso(last)}';
+
     final forecast = source == WeatherSource.forecast;
     final uri = Uri.https(
       forecast ? 'api.open-meteo.com' : 'archive-api.open-meteo.com',
@@ -160,8 +222,13 @@ class OpenMeteoWeatherService implements WeatherService {
         tripDays: first,
         queryFrom: queryFrom,
       );
-      return _cache[key] = StopWeather(source: source, days: days);
+      final weather = _cache[key] = StopWeather(source: source, days: days);
+      await _saved.save(savedKey, weather.toMap());
+      return weather;
     } catch (error) {
+      final saved = await _saved.load(savedKey);
+      final weather = saved == null ? null : StopWeather.tryFromSaved(saved);
+      if (weather != null) return weather;
       throw DataServiceException(
         'Could not load the weather. Check your connection.',
         cause: error,

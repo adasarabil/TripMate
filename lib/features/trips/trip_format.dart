@@ -62,6 +62,9 @@ abstract final class TripFormat {
     return '${start.day}–${end.day} $startMonth';
   }
 
+  /// When saved data was received, for example `28 Dec, 14:05`.
+  static String savedAt(DateTime date) => '${shortDate(date)}, ${time(date)}';
+
   /// 09:10
   static String time(DateTime date) =>
       '${_two(date.hour)}:${_two(date.minute)}';
