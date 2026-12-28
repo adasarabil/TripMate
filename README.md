@@ -53,8 +53,17 @@ Screens never call Firebase or SharedPreferences directly; all backend operation
 | Last open tab | SharedPreferences (`state_last_tab`) | Another tab is opened; login and logout go back to Trips |
 | Unfinished New Trip form | SharedPreferences (`draft_new_trip_<uid>`), one per user | The trip is created, **Start over** is tapped or the user logs out |
 | Time the notification list was last opened | SharedPreferences (`notifications_last_seen`) | The list is opened again |
+| Last weather answer of each city stop and last rate of each currency pair | SharedPreferences (`cache_*`) | A newer answer arrives or the user logs out |
 
 Missing, empty or broken saved values fall back to defaults or an empty form. Passwords and private keys are never written by the app; Firebase Authentication manages the sign-in session.
+
+## Caching and Offline Support
+
+- **Reading offline:** trips, groups, expenses and places that were loaded before stay visible from Firestore's on-device cache. Weather and exchange rates fall back to the last saved answer, shown with the time it was received.
+- **Outdated data:** a banner above every screen tells the user they are offline and since when the data is shown.
+- **Writing offline:** creates, edits and deletes change the cache right away and are sent when the connection is back (`lib/services/firestore_offline.dart`). Actions that need the server, such as creating, joining or deleting a group and deleting a trip, stop with a message instead of loading forever.
+- **Refreshing:** live lists update by themselves when the connection returns; nearby places that failed and outdated weather are loaded again.
+- **Logging out** removes the cached records from the device, so the next user cannot see them. If some changes were not sent yet, the app asks first.
 
 ## Getting Started
 
