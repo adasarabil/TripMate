@@ -128,6 +128,13 @@ void main() {
       findsOneWidget,
     );
 
+    // A rate the user typed is not the saved one any more.
+    await _enter(tester, 'expense-rate', '1.08');
+    expect(find.byKey(const Key('expense-rate-saved')), findsNothing);
+
+    await _tap(tester, find.byTooltip("Load today's rate"));
+    expect(find.byKey(const Key('expense-rate-saved')), findsOneWidget);
+
     rates.savedAt = null;
     await _tap(tester, find.byTooltip("Load today's rate"));
     expect(find.byKey(const Key('expense-rate-saved')), findsNothing);

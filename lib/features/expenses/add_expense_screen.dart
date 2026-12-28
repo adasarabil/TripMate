@@ -717,6 +717,12 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
                           ),
                   ),
                   validator: _validateRate,
+                  // The typed rate is no longer the saved one.
+                  onChanged: (_) {
+                    if (_rateSavedAt != null) {
+                      setState(() => _rateSavedAt = null);
+                    }
+                  },
                 ),
               ),
             ],
