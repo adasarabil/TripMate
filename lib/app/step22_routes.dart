@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/auth_provider.dart';
+import '../data/connection_store.dart';
 import '../data/expense_store.dart';
 import '../data/group_store.dart';
 import '../data/places_store.dart';
@@ -65,8 +66,16 @@ abstract final class AppRoute {
 
   /// Clears active Firestore store subscriptions before signing out so listeners
   /// never emit permission errors, then sends the user back to the login screen.
-  /// The user's unfinished New Trip form is removed from the device.
+  /// The user's cached records and unfinished New Trip form are removed from
+  /// the device. Changes that were not sent yet would be lost with them, so
+  /// the user is asked first.
   static Future<void> logOut(BuildContext context) async {
+    final connection = context.read<ConnectionStore>();
+    if (await connection.hasUnsentChanges()) {
+      if (!context.mounted || !await _confirmLosingChanges(context)) return;
+    }
+    if (!context.mounted) return;
+
     final messenger = ScaffoldMessenger.maybeOf(context);
     final colorScheme = Theme.of(context).colorScheme;
     final navigator = Navigator.of(context);
@@ -80,6 +89,7 @@ abstract final class AppRoute {
     final drafts = context.read<TripDraftService>();
     final uid = auth.currentUid;
 
+    connection.clear();
     expenseStore.clear();
     placesStore.clear();
     tripStore.clear();
@@ -96,6 +106,30 @@ abstract final class AppRoute {
     if (messenger != null && messenger.mounted) {
       showAppSnackBarOn(messenger, 'Signed out.', colorScheme: colorScheme);
     }
+  }
+
+  static Future<bool> _confirmLosingChanges(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Changes not sent yet'),
+        content: const Text(
+          'Some changes are only saved on this device. If you log out now, '
+          'they will be lost. Connect to the internet to send them first.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Stay logged in'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Log out anyway'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   static Widget _screenFor(BuildContext context, RouteSettings route) {

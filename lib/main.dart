@@ -25,6 +25,7 @@ import 'services/in_memory_group_service.dart';
 import 'services/in_memory_places_service.dart';
 import 'services/in_memory_trip_service.dart';
 import 'services/in_memory_user_service.dart';
+import 'services/local_cache_service.dart';
 import 'services/places_service.dart';
 import 'services/preferences_service.dart';
 import 'services/seed_service.dart';
@@ -57,6 +58,7 @@ Future<void> main() async {
     userService: userService,
     settingsProvider: settingsProvider,
     userStore: userStore,
+    localCache: DeviceCacheService(),
   );
 
   final groupStore = GroupStore(

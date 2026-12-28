@@ -7,6 +7,7 @@ import '../models/user_preferences.dart';
 import '../services/auth_service.dart';
 import '../services/in_memory_auth_service.dart';
 import '../services/in_memory_user_service.dart';
+import '../services/local_cache_service.dart';
 import '../services/user_service.dart';
 import '../ui/app_feedback.dart';
 import 'settings_provider.dart';
@@ -23,6 +24,7 @@ class AuthProvider extends ChangeNotifier {
     UserService? userService,
     this._settingsProvider,
     this._userStore,
+    this._localCache,
   }) : _authService = authService ?? InMemoryAuthService.seeded(),
        _userService = userService ?? InMemoryUserService.seeded() {
     final initialUid = _authService.currentUid;
@@ -39,6 +41,7 @@ class AuthProvider extends ChangeNotifier {
   final UserService _userService;
   final SettingsProvider? _settingsProvider;
   final UserStore? _userStore;
+  final LocalCacheService? _localCache;
 
   StreamSubscription<String?>? _authSubscription;
   AuthStatus _status = AuthStatus.initializing;
@@ -48,6 +51,7 @@ class AuthProvider extends ChangeNotifier {
   String? _profileErrorMessage;
   bool _suppressAuthStream = false;
   int _authEpoch = 0;
+  Future<void>? _cacheClearing;
   bool _disposed = false;
 
   AuthStatus get status => _status;
@@ -72,6 +76,7 @@ class AuthProvider extends ChangeNotifier {
         return;
       }
       _authEpoch++;
+      unawaited(_clearLocalCache());
       _status = AuthStatus.unauthenticated;
       _currentUser = null;
       _profileErrorMessage = null;
@@ -147,6 +152,7 @@ class AuthProvider extends ChangeNotifier {
     _notify();
 
     try {
+      await _cacheClearing;
       final user = await _authService.signIn(email: email, password: password);
       if (_disposed) return false;
       _currentUser = user;
@@ -187,6 +193,7 @@ class AuthProvider extends ChangeNotifier {
     _notify();
 
     try {
+      await _cacheClearing;
       final user = await _authService.signUp(
         username: username,
         email: email,
@@ -273,12 +280,24 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Signs out the active session and clears cached user state.
+  /// Removes the ended session's records from the device. The next sign-in
+  /// waits for it, so two users never share a cache.
+  Future<void> _clearLocalCache() => _cacheClearing = () async {
+    try {
+      await _localCache?.clear().timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Signing out must work even when the device storage fails.
+    }
+  }();
+
+  /// Signs out the active session and clears cached user state, also from the
+  /// device.
   Future<void> signOut() async {
     _suppressAuthStream = true;
     _authEpoch++;
     try {
       await _authService.signOut();
+      await _clearLocalCache();
     } finally {
       _currentUser = null;
       _errorMessage = null;

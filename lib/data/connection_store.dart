@@ -60,6 +60,19 @@ class ConnectionStore extends ChangeNotifier {
         );
   }
 
+  /// Whether changes made on this device have not reached the server within
+  /// [wait]. Logging out would lose them.
+  Future<bool> hasUnsentChanges({
+    Duration wait = const Duration(seconds: 2),
+  }) async {
+    try {
+      await _service.waitForPendingWrites().timeout(wait);
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// Stops watching, for example after sign-out.
   void clear() {
     _stop();
