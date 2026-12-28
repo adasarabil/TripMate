@@ -69,7 +69,22 @@ abstract final class AppRoute {
   /// The user's cached records and unfinished New Trip form are removed from
   /// the device. Changes that were not sent yet would be lost with them, so
   /// the user is asked first.
+  ///
+  /// Calling it again while it still runs does nothing: a second run would
+  /// ask twice and could start Firestore again while its cache is cleared.
   static Future<void> logOut(BuildContext context) async {
+    if (_loggingOut) return;
+    _loggingOut = true;
+    try {
+      await _logOut(context);
+    } finally {
+      _loggingOut = false;
+    }
+  }
+
+  static var _loggingOut = false;
+
+  static Future<void> _logOut(BuildContext context) async {
     final connection = context.read<ConnectionStore>();
     if (await connection.hasUnsentChanges()) {
       if (!context.mounted || !await _confirmLosingChanges(context)) return;

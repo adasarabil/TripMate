@@ -43,8 +43,8 @@ void main() {
     localCache: cache,
   );
 
-  /// Opens the app as Ada and starts logging out.
-  Future<AuthProvider> startLogOut(WidgetTester tester) async {
+  /// Opens the app as Ada and starts logging out, [taps] times in a row.
+  Future<AuthProvider> startLogOut(WidgetTester tester, {int taps = 1}) async {
     final auth = newAuth();
     addTearDown(auth.dispose);
     await tester.pumpWidget(
@@ -57,7 +57,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    unawaited(AppRoute.logOut(tester.element(find.byType(Scaffold).last)));
+    final context = tester.element(find.byType(Scaffold).last);
+    for (var i = 0; i < taps; i++) {
+      unawaited(AppRoute.logOut(context));
+    }
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     return auth;
@@ -95,6 +98,25 @@ void main() {
 
     expect(cache.clears, 1);
     expect(auth.isAuthenticated, isFalse);
+  });
+
+  testWidgets('tapping log out again while it runs does nothing', (
+    tester,
+  ) async {
+    connection.holdPendingWrites();
+    await startLogOut(tester, taps: 2);
+    expect(find.text('Changes not sent yet'), findsOneWidget);
+
+    await tester.tap(find.text('Stay logged in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Changes not sent yet'), findsNothing);
+
+    // Staying logged in does not block logging out later.
+    connection.finishPendingWrites();
+    unawaited(AppRoute.logOut(tester.element(find.byType(Scaffold).last)));
+    await tester.pumpAndSettle();
+    expect(cache.clears, 1);
+    expect(find.text('Welcome back'), findsOneWidget);
   });
 
   testWidgets('the session only ends once the cache is empty', (tester) async {
