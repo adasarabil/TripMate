@@ -11,16 +11,20 @@ class _FakeRates implements ExchangeRateService {
   final requests = <String>[];
   DataServiceException? error;
 
+  /// Set to answer like a rate that was saved earlier.
+  DateTime? savedAt;
+
   @override
-  Future<double> rate(String from, String to) async {
+  Future<ExchangeRate> rate(String from, String to) async {
     requests.add('$from>$to');
     final failure = error;
     if (failure != null) throw failure;
-    return switch (from) {
+    final value = switch (from) {
       'CHF' => 1.0756,
       'HUF' => 0.0025,
-      _ => 1,
+      _ => 1.0,
     };
+    return (value: value, savedAt: savedAt);
   }
 }
 
@@ -105,6 +109,35 @@ void main() {
     expect(saved.exchangeRate, 1.0756);
     expect(saved.sharesMinorById.values.fold(0, (a, b) => a + b), 4840);
     expect(find.textContaining('· CHF 45.00'), findsOneWidget);
+  });
+
+  testWidgets('a rate saved earlier is filled in with its date', (
+    tester,
+  ) async {
+    final rates = _FakeRates()..savedAt = DateTime(2027, 6, 30, 14, 5);
+    await _openAddExpense(tester, rates);
+    await _pickCurrency(tester, 'CHF');
+
+    expect(find.text('1.0756'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('expense-rate-saved')),
+        matching: find.textContaining('14:05'),
+        matchRoot: true,
+      ),
+      findsOneWidget,
+    );
+
+    // A rate the user typed is not the saved one any more.
+    await _enter(tester, 'expense-rate', '1.08');
+    expect(find.byKey(const Key('expense-rate-saved')), findsNothing);
+
+    await _tap(tester, find.byTooltip("Load today's rate"));
+    expect(find.byKey(const Key('expense-rate-saved')), findsOneWidget);
+
+    rates.savedAt = null;
+    await _tap(tester, find.byTooltip("Load today's rate"));
+    expect(find.byKey(const Key('expense-rate-saved')), findsNothing);
   });
 
   testWidgets('custom shares typed in HUF still add up after conversion', (

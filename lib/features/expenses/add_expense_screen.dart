@@ -207,6 +207,9 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
   var _loadingRate = false;
   String? _rateError;
 
+  /// Set when the rate in the field is an earlier, saved one.
+  DateTime? _rateSavedAt;
+
   bool get _isForeign => _paidCurrency != _currency;
 
   /// Trip currency units per one unit of the paid currency, or null while
@@ -364,6 +367,7 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
       _paidCurrency = code;
       _rate.clear();
       _rateError = null;
+      _rateSavedAt = null;
     });
     if (_isForeign) await _loadRate();
   }
@@ -376,9 +380,10 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
     setState(() {
       _loadingRate = true;
       _rateError = null;
+      _rateSavedAt = null;
     });
     String? error;
-    double? rate;
+    ExchangeRate? rate;
     try {
       rate = await service.rate(from, _currency);
     } on DataServiceException catch (e) {
@@ -391,7 +396,8 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
     setState(() {
       _loadingRate = false;
       _rateError = error;
-      if (rate != null) _rate.text = formatExchangeRate(rate);
+      _rateSavedAt = rate?.savedAt;
+      if (rate != null) _rate.text = formatExchangeRate(rate.value);
     });
   }
 
@@ -711,6 +717,12 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
                           ),
                   ),
                   validator: _validateRate,
+                  // The typed rate is no longer the saved one.
+                  onChanged: (_) {
+                    if (_rateSavedAt != null) {
+                      setState(() => _rateSavedAt = null);
+                    }
+                  },
                 ),
               ),
             ],
@@ -733,6 +745,13 @@ class _AddExpenseFormState extends State<_AddExpenseForm> {
                   : '≈ ${ExpenseFormat.money(converted, _currency)} in '
                         '$_currency. The rate is fixed when you save.',
               key: const Key('expense-converted'),
+              style: hint,
+            ),
+          if (_rateSavedAt case final savedAt?)
+            Text(
+              'Could not refresh the rate. This one was saved '
+              '${TripFormat.savedAt(savedAt)}.',
+              key: const Key('expense-rate-saved'),
               style: hint,
             ),
         ],

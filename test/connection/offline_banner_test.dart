@@ -15,6 +15,7 @@ void main() {
     store = ConnectionStore(
       service: service,
       offlineDelay: const Duration(seconds: 3),
+      now: () => DateTime(2027, 7, 1, 14, 5),
     );
   });
 
@@ -49,6 +50,8 @@ void main() {
     service.setOnline(false);
     await tester.pump(const Duration(seconds: 3));
     expect(find.textContaining("You're offline"), findsOneWidget);
+    // With the day, because the app can stay open for longer than one.
+    expect(find.textContaining('data from 1 Jul, 14:05.'), findsOneWidget);
     expect(find.text('Trips'), findsOneWidget);
 
     service.holdPendingWrites();

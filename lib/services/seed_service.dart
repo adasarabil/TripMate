@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/demo_seed_data.dart';
 import '../models/models.dart';
+import 'firestore_offline.dart';
 import 'service_exception.dart';
 
 /// Seeds shared catalog records and optional one-time demo workspaces in
@@ -280,7 +281,7 @@ class FirestoreSeedService implements SeedService {
         final write = writes[j];
         batch.set(write.reference, write.data);
       }
-      await batch.commit();
+      await sendOrQueue(batch.commit());
     }
   }
 }

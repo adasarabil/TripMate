@@ -195,7 +195,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           'groups. Theme, language, notification and currency '
                           'settings, the last open tab and an unfinished new '
                           'trip are saved on this device with '
-                          'SharedPreferences.',
+                          'SharedPreferences. So that the app works offline, '
+                          'a copy of your records and the last weather and '
+                          'exchange rates are also kept on this device until '
+                          'you log out.',
                     ),
                   ),
                   _SettingsRow(

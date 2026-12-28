@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import '../models/checklist_item.dart';
+import 'firestore_offline.dart';
 import 'in_memory_checklist_service.dart';
 import 'service_exception.dart';
 
@@ -76,26 +77,26 @@ class FirestoreChecklistService implements ChecklistService {
   Future<String> addItem(ChecklistItem item) =>
       _guard('Could not save the item.', () async {
         final ref = _items(item.tripId).doc();
-        await ref.set(item.copyWith(id: ref.id).toMap());
+        await sendOrQueue(ref.set(item.copyWith(id: ref.id).toMap()));
         return ref.id;
       });
 
   @override
   Future<void> updateItem(ChecklistItem item) => _guard(
     'Could not update the item.',
-    () => _items(item.tripId).doc(item.id).set(item.toMap()),
+    () => sendOrQueue(_items(item.tripId).doc(item.id).set(item.toMap())),
   );
 
   @override
   Future<void> setDone(String tripId, String itemId, bool done) => _guard(
     'Could not update the item.',
-    () => _items(tripId).doc(itemId).update({'done': done}),
+    () => sendOrQueue(_items(tripId).doc(itemId).update({'done': done})),
   );
 
   @override
   Future<void> deleteItem(String tripId, String itemId) => _guard(
     'Could not remove the item.',
-    () => _items(tripId).doc(itemId).delete(),
+    () => sendOrQueue(_items(tripId).doc(itemId).delete()),
   );
 
   /// Runs a Firestore call and turns its errors into a

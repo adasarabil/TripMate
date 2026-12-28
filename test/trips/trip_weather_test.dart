@@ -6,12 +6,16 @@ import 'package:tripmate/services/geocoding_service.dart';
 import 'package:tripmate/services/service_exception.dart';
 import 'package:tripmate/services/weather_service.dart';
 
+import '../helpers/fake_connection_service.dart';
 import '../helpers/fake_trip_service.dart';
 import '../helpers/test_app.dart';
 
 class _FakeWeather implements WeatherService {
   final requests = <String>[];
   var failures = 0;
+
+  /// Set to answer like weather that was saved earlier.
+  DateTime? savedAt;
 
   @override
   Future<StopWeather> forDays({
@@ -27,6 +31,7 @@ class _FakeWeather implements WeatherService {
       throw const DataServiceException('Weather is offline.');
     }
     return StopWeather(
+      savedAt: savedAt,
       source: WeatherSource.lastYear,
       days: [
         for (var d = from; !d.isAfter(to); d = d.add(const Duration(days: 1)))
@@ -62,6 +67,7 @@ Future<TripStore> _openWeather(
   _FakeWeather weather,
   _FakeGeocoder geocoder, {
   Future<void> Function(TripStore store)? before,
+  FakeConnectionService? connection,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 900);
@@ -75,7 +81,11 @@ Future<TripStore> _openWeather(
         Provider<WeatherService>.value(value: weather),
         Provider<GeocodingService>.value(value: geocoder),
       ],
-      child: buildTestApp(tripStore: store, tripService: service),
+      child: buildTestApp(
+        tripStore: store,
+        tripService: service,
+        connectionService: connection,
+      ),
     ),
   );
   await _tap(tester, _filled('Log In'));
@@ -169,6 +179,32 @@ void main() {
 
     await _tap(tester, find.widgetWithText(TextButton, 'Retry').first);
     expect(find.text('Weather is offline.'), findsNothing);
+    expect(find.byKey(const Key('weather-source-rome')), findsOneWidget);
+  });
+
+  testWidgets('saved weather shows its time and refreshes when back online', (
+    tester,
+  ) async {
+    final weather = _FakeWeather()..savedAt = DateTime(2027, 6, 30, 14, 5);
+    final connection = FakeConnectionService();
+    await _openWeather(
+      tester,
+      weather,
+      _FakeGeocoder(),
+      connection: connection,
+    );
+    expect(find.byKey(const Key('weather-saved-rome')), findsOneWidget);
+    expect(find.textContaining('14:05. May be out of date'), findsWidgets);
+
+    connection.setOnline(false);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("You're offline"), findsOneWidget);
+
+    weather.savedAt = null;
+    connection.setOnline(true);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('weather-saved-rome')), findsNothing);
     expect(find.byKey(const Key('weather-source-rome')), findsOneWidget);
   });
 }

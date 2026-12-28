@@ -3,33 +3,44 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'response_cache.dart';
 import 'service_exception.dart';
+
+/// How much one unit of a currency is worth in another. [savedAt] is set when
+/// the rate could not be refreshed and an earlier answer is used instead.
+typedef ExchangeRate = ({double value, DateTime? savedAt});
 
 /// Looks up how many units of one currency one unit of another is worth.
 abstract interface class ExchangeRateService {
   /// Units of [to] per one unit of [from], for example 1.0756 for CHF → EUR.
-  Future<double> rate(String from, String to);
+  Future<ExchangeRate> rate(String from, String to);
 }
 
 /// [ExchangeRateService] backed by the free Frankfurter API, which publishes
 /// the European Central Bank reference rates once per working day and needs
-/// no API key. Rates are kept in memory for the rest of the session.
+/// no API key. Rates are kept in memory for the rest of the session, and the
+/// last one of each currency pair is saved on the device for when a request
+/// fails.
 class FrankfurterExchangeRateService implements ExchangeRateService {
-  FrankfurterExchangeRateService({this._client});
+  FrankfurterExchangeRateService({
+    this._client,
+    this._saved = const ResponseCache(),
+  });
 
   final http.Client? _client;
+  final ResponseCache _saved;
   final _cache = <String, double>{};
 
   static const _timeout = Duration(seconds: 8);
 
   @override
-  Future<double> rate(String from, String to) async {
+  Future<ExchangeRate> rate(String from, String to) async {
     final base = from.toUpperCase();
     final target = to.toUpperCase();
-    if (base == target) return 1;
+    if (base == target) return (value: 1.0, savedAt: null);
     final key = '$base>$target';
     final cached = _cache[key];
-    if (cached != null) return cached;
+    if (cached != null) return (value: cached, savedAt: null);
 
     final uri = Uri.https('api.frankfurter.dev', '/v1/latest', {
       'base': base,
@@ -44,8 +55,15 @@ class FrankfurterExchangeRateService implements ExchangeRateService {
       final rates = body is Map ? body['rates'] : null;
       final value = rates is Map ? rates[target] : null;
       if (value is! num || value <= 0) throw const FormatException();
-      return _cache[key] = value.toDouble();
+      final rate = _cache[key] = value.toDouble();
+      await _saved.save('rate_$key', {'rate': rate});
+      return (value: rate, savedAt: null);
     } catch (error) {
+      final saved = await _saved.load('rate_$key');
+      final value = saved?.data['rate'];
+      if (saved != null && value is num && value > 0) {
+        return (value: value.toDouble(), savedAt: saved.savedAt);
+      }
       throw DataServiceException(
         'Could not load the $base → $target rate. Enter it yourself.',
         cause: error,

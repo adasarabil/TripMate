@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import '../models/trip_poll.dart';
+import 'firestore_offline.dart';
 import 'in_memory_poll_service.dart';
 import 'service_exception.dart';
 
@@ -81,7 +82,7 @@ class FirestorePollService implements PollService {
   Future<String> addPoll(TripPoll poll) =>
       _guard('Could not create the poll.', () async {
         final ref = _polls(poll.tripId).doc();
-        await ref.set(poll.copyWith(id: ref.id).toMap());
+        await sendOrQueue(ref.set(poll.copyWith(id: ref.id).toMap()));
         return ref.id;
       });
 
@@ -95,21 +96,26 @@ class FirestorePollService implements PollService {
     int? optionIndex,
   ) => _guard(
     'Could not save your vote.',
-    () => _polls(tripId).doc(pollId).update({
-      FieldPath(['votesByUserId', userId]): optionIndex ?? FieldValue.delete(),
-    }),
+    () => sendOrQueue(
+      _polls(tripId).doc(pollId).update({
+        FieldPath(['votesByUserId', userId]):
+            optionIndex ?? FieldValue.delete(),
+      }),
+    ),
   );
 
   @override
   Future<void> setClosed(String tripId, String pollId, bool closed) => _guard(
     'Could not update the poll.',
-    () => _polls(tripId).doc(pollId).update({'closed': closed}),
+    () => sendOrQueue(
+      _polls(tripId).doc(pollId).update({'closed': closed}),
+    ),
   );
 
   @override
   Future<void> deletePoll(String tripId, String pollId) => _guard(
     'Could not delete the poll.',
-    () => _polls(tripId).doc(pollId).delete(),
+    () => sendOrQueue(_polls(tripId).doc(pollId).delete()),
   );
 
   /// Runs a Firestore call and turns its errors into a
