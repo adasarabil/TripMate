@@ -267,10 +267,17 @@ class _SummaryCard extends StatelessWidget {
                 color: colors.onPrimary.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text.rich(
+              // A Wrap puts the balance on a second line when both do not
+              // fit next to each other, for example with big amounts on a
+              // small phone.
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    Text.rich(
                       TextSpan(
                         style: muted,
                         children: [
@@ -285,23 +292,23 @@ class _SummaryCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                  ),
-                  Text.rich(
-                    TextSpan(
-                      style: muted,
-                      children: [
-                        const TextSpan(text: 'Balance '),
-                        TextSpan(
-                          text: balance,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: colors.onPrimary,
+                    Text.rich(
+                      TextSpan(
+                        style: muted,
+                        children: [
+                          const TextSpan(text: 'Balance '),
+                          TextSpan(
+                            text: balance,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: colors.onPrimary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: AppSpacing.md),
