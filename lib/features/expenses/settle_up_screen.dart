@@ -340,10 +340,19 @@ class _TransferCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            Text(
-              ExpenseFormat.money(transfer.amountMinor, currencyCode),
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
+            // A big amount gets a smaller font instead of pushing the Paid
+            // button off a small screen. It is never cut off.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 112),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  ExpenseFormat.money(transfer.amountMinor, currencyCode),
+                  maxLines: 1,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
