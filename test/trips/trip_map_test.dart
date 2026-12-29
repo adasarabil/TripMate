@@ -152,6 +152,31 @@ void main() {
     expect(geocoder.queries, hasLength(1));
   });
 
+  testWidgets('a city is not called missing when the lookup is offline', (
+    tester,
+  ) async {
+    final geocoder = _FakeGeocoder()
+      ..error = const DataServiceException('offline');
+    final store = await _openRoute(tester, geocoder);
+    await store.saveStop(
+      'interrail-summer',
+      name: 'Milan',
+      arrival: DateTime(2027, 7, 19),
+      departure: DateTime(2027, 7, 19),
+      hotelName: '',
+      hotelAddress: '',
+    );
+    await tester.pumpAndSettle();
+
+    await _tap(tester, find.byTooltip('Show route on map'));
+    expect(find.textContaining('Not found on the map'), findsNothing);
+    expect(
+      find.text('Some places could not be found. Check your connection.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('map-stop-venice')), findsOneWidget);
+  });
+
   testWidgets('the calendar button never crashes without a share sheet', (
     tester,
   ) async {

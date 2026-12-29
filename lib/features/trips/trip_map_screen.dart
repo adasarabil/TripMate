@@ -79,10 +79,12 @@ class _TripMapScreenState extends State<TripMapScreen> {
       ]);
       if (!mounted) return;
       setState(() {
-        if (point == null) {
-          _missingStops.add(stop.id);
-        } else {
+        if (point != null) {
           _stopPoints[stop.id] = point;
+        } else if (_error == null) {
+          // Only an answer without a match means the city is not on the
+          // map. After a connection error the city was never looked up.
+          _missingStops.add(stop.id);
         }
       });
     }
@@ -186,7 +188,7 @@ class _TripMapScreenState extends State<TripMapScreen> {
             child: _locatingStops && stops.length < trip.stops.length
                 ? const Center(child: CircularProgressIndicator())
                 : stops.isEmpty
-                ? const _NoLocations()
+                ? _NoLocations(offline: _error != null)
                 : _TripMap(
                     stops: stops,
                     places: places,
@@ -359,16 +361,23 @@ class _PlacePin extends StatelessWidget {
 }
 
 class _NoLocations extends StatelessWidget {
-  const _NoLocations();
+  const _NoLocations({required this.offline});
+
+  /// True when the lookup stopped because of a connection error, so the
+  /// city names may be fine.
+  final bool offline;
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(AppSpacing.page),
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.page),
       child: Center(
         child: Text(
-          'None of the cities could be found on the map yet. '
-          'Check the city names or hotel addresses.',
+          offline
+              ? 'The map needs a connection to find the cities. '
+                    'Check your connection and open the map again.'
+              : 'None of the cities could be found on the map yet. '
+                    'Check the city names or hotel addresses.',
           textAlign: TextAlign.center,
         ),
       ),
