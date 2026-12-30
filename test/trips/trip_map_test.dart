@@ -177,6 +177,35 @@ void main() {
     expect(find.byKey(const ValueKey('map-stop-venice')), findsOneWidget);
   });
 
+  testWidgets('try again finds the cities once the connection is back', (
+    tester,
+  ) async {
+    final geocoder = _FakeGeocoder()
+      ..error = const DataServiceException('offline');
+    final store = await _openRoute(tester, geocoder);
+    final milan = await store.saveStop(
+      'interrail-summer',
+      name: 'Milan',
+      arrival: DateTime(2027, 7, 19),
+      departure: DateTime(2027, 7, 19),
+      hotelName: '',
+      hotelAddress: '',
+    );
+    await tester.pumpAndSettle();
+
+    await _tap(tester, find.byTooltip('Show route on map'));
+    expect(find.byKey(ValueKey('map-stop-$milan')), findsNothing);
+
+    geocoder.error = null;
+    await _tap(tester, find.byKey(const Key('map-retry')));
+    expect(find.byKey(ValueKey('map-stop-$milan')), findsOneWidget);
+    expect(
+      find.text('Some places could not be found. Check your connection.'),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('map-retry')), findsNothing);
+  });
+
   testWidgets('the calendar button never crashes without a share sheet', (
     tester,
   ) async {

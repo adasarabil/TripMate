@@ -57,6 +57,10 @@ class _TripMapScreenState extends State<TripMapScreen> {
   var _placesDone = 0;
   String? _error;
 
+  /// Counts lookup runs. A retry starts a new run, and the lookups of an
+  /// older run stop at their next step.
+  var _run = 0;
+
   @override
   void initState() {
     super.initState();
@@ -67,17 +71,35 @@ class _TripMapScreenState extends State<TripMapScreen> {
     });
   }
 
+  /// Looks everything up again after a connection error. Points that were
+  /// already found are kept.
+  void _retry() {
+    setState(() {
+      _run++;
+      _error = null;
+      _missingStops.clear();
+      _locatingStops = true;
+      _placesTotal = 0;
+      _placesDone = 0;
+    });
+    _locate();
+  }
+
   Future<void> _locate() async {
+    final run = _run;
     final store = context.read<TripStore>();
     final trip = store.byId(widget.tripId);
     if (trip == null) return;
 
-    for (final stop in trip.stops.where((s) => !s.hasLocation)) {
+    final unplaced = trip.stops.where(
+      (s) => !s.hasLocation && !_stopPoints.containsKey(s.id),
+    );
+    for (final stop in unplaced.toList()) {
       final point = await _find([
         if (stop.hotelAddress.isNotEmpty) stop.hotelAddress,
         stop.name,
       ]);
-      if (!mounted) return;
+      if (!mounted || run != _run) return;
       setState(() {
         if (point != null) {
           _stopPoints[stop.id] = point;
@@ -88,14 +110,14 @@ class _TripMapScreenState extends State<TripMapScreen> {
         }
       });
     }
-    if (!mounted) return;
+    if (!mounted || run != _run) return;
     setState(() => _locatingStops = false);
     if (_stopPoints.isNotEmpty) {
       // Saving is a bonus: the map already shows the points.
       store.saveStopLocations(widget.tripId, Map.of(_stopPoints)).ignore();
     }
 
-    await _locatePlaces();
+    await _locatePlaces(run);
   }
 
   /// Waits until the trip's place logs have arrived (or failed), for at
@@ -115,16 +137,16 @@ class _TripMapScreenState extends State<TripMapScreen> {
   }
 
   /// Looks up the place logs of the trip in route order, at most 20.
-  Future<void> _locatePlaces() async {
+  Future<void> _locatePlaces(int run) async {
     final places = context.read<PlacesStore>();
     await _logsReady(places);
-    if (!mounted) return;
+    if (!mounted || run != _run) return;
     final trip = context.read<TripStore>().byId(widget.tripId);
     if (trip == null) return;
     final logs = [
       for (final stop in trip.stops)
         for (final log in places.logsFor(widget.tripId, stop.id))
-          (log: log, city: stop.name),
+          if (!_placePoints.containsKey(log.id)) (log: log, city: stop.name),
     ].take(20).toList();
     setState(() => _placesTotal = logs.length);
     for (final entry in logs) {
@@ -133,7 +155,7 @@ class _TripMapScreenState extends State<TripMapScreen> {
         '${log.location ?? log.name}, ${entry.city}',
         if (log.location != null) '${log.name}, ${entry.city}',
       ]);
-      if (!mounted) return;
+      if (!mounted || run != _run) return;
       setState(() {
         _placesDone++;
         if (point != null) _placePoints[log.id] = point;
@@ -188,7 +210,9 @@ class _TripMapScreenState extends State<TripMapScreen> {
             child: _locatingStops && stops.length < trip.stops.length
                 ? const Center(child: CircularProgressIndicator())
                 : stops.isEmpty
-                ? _NoLocations(offline: _error != null)
+                ? _NoLocations(
+                    onRetry: _error == null ? null : _retry,
+                  )
                 : _TripMap(
                     stops: stops,
                     places: places,
@@ -206,6 +230,7 @@ class _TripMapScreenState extends State<TripMapScreen> {
             placesDone: _placesDone,
             placesTotal: _placesTotal,
             error: _error,
+            onRetry: stops.isEmpty ? null : _retry,
           ),
         ],
       ),
@@ -361,24 +386,38 @@ class _PlacePin extends StatelessWidget {
 }
 
 class _NoLocations extends StatelessWidget {
-  const _NoLocations({required this.offline});
+  const _NoLocations({required this.onRetry});
 
-  /// True when the lookup stopped because of a connection error, so the
-  /// city names may be fine.
-  final bool offline;
+  /// Set when the lookup stopped because of a connection error, so the
+  /// city names may be fine and the user can try again.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
+    final offline = onRetry != null;
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.page),
       child: Center(
-        child: Text(
-          offline
-              ? 'The map needs a connection to find the cities. '
-                    'Check your connection and open the map again.'
-              : 'None of the cities could be found on the map yet. '
-                    'Check the city names or hotel addresses.',
-          textAlign: TextAlign.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              offline
+                  ? 'The map needs a connection to find the cities. '
+                        'Check your connection and try again.'
+                  : 'None of the cities could be found on the map yet. '
+                        'Check the city names or hotel addresses.',
+              textAlign: TextAlign.center,
+            ),
+            if (offline) ...[
+              const SizedBox(height: AppSpacing.md),
+              FilledButton(
+                key: const Key('map-retry'),
+                onPressed: onRetry,
+                child: const Text('Try again'),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -391,12 +430,17 @@ class _MapStatus extends StatelessWidget {
     required this.placesDone,
     required this.placesTotal,
     required this.error,
+    required this.onRetry,
   });
 
   final List<String> missing;
   final int placesDone;
   final int placesTotal;
   final String? error;
+
+  /// Shown as a button next to [error]. Null when the empty map already
+  /// offers one.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -422,6 +466,12 @@ class _MapStatus extends StatelessWidget {
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
+              ),
+            if (error != null && onRetry != null)
+              TextButton(
+                key: const Key('map-retry'),
+                onPressed: onRetry,
+                child: const Text('Try again'),
               ),
           ],
         ),
