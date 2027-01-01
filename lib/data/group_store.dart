@@ -445,6 +445,13 @@ class GroupStore extends ChangeNotifier {
     if (trimmed.isEmpty) {
       throw ArgumentError.value(name, 'name', 'must not be empty');
     }
+    if (!Group.nameFits(trimmed)) {
+      throw ArgumentError.value(
+        name,
+        'name',
+        'must be at most ${Group.maxNameLength} characters',
+      );
+    }
     return trimmed;
   }
 

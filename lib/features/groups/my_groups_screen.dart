@@ -325,9 +325,14 @@ class _CreateGroupSheetState extends State<CreateGroupSheet> {
                     autofocus: !_editing,
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.done,
+                    // The security rules refuse longer names, which used
+                    // to fail with a permission error after saving.
+                    maxLength: Group.maxNameLength,
                     decoration: const InputDecoration(labelText: 'Group name'),
                     validator: (value) => (value ?? '').trim().isEmpty
                         ? 'Enter a group name'
+                        : !Group.nameFits(value!)
+                        ? 'Use a shorter name (emoji count as 2 or more)'
                         : null,
                     onFieldSubmitted: (_) => _save(),
                   ),

@@ -9,6 +9,7 @@ import 'package:tripmate/data/settings_provider.dart';
 import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/features/groups/invite_qr.dart';
 import 'package:tripmate/main.dart';
+import 'package:tripmate/models/group.dart';
 import 'package:tripmate/models/user_preferences.dart';
 import 'package:tripmate/services/preferences_service.dart';
 import 'package:tripmate/services/service_exception.dart';
@@ -322,6 +323,37 @@ void main() {
 
     await _tap(tester, find.byType(BackButton));
     expect(find.text('You added Elif'), findsOneWidget);
+  });
+
+  testWidgets('Create Group keeps the name within the rules limit', (
+    tester,
+  ) async {
+    await _openGroups(tester);
+    await _tap(tester, find.byTooltip('Create Group'));
+    final field = find.byType(TextFormField);
+
+    // Typing or pasting more than 100 characters is cut at 100.
+    await tester.enterText(field, 'Interrail ' * 15);
+    await tester.pump();
+    expect(
+      tester.widget<TextFormField>(field).controller!.text.length,
+      Group.maxNameLength,
+    );
+    expect(find.text('100/100'), findsOneWidget);
+
+    // 40 emoji fit the counter, but the rules count 3 code units for each,
+    // 120 in total, so the form stops them before saving.
+    await tester.enterText(field, '🏖️' * 40);
+    await _tap(tester, _filled('Create Group'));
+    expect(
+      find.text('Use a shorter name (emoji count as 2 or more)'),
+      findsOneWidget,
+    );
+    expect(_ctx(tester).read<GroupStore>().visibleGroups, hasLength(3));
+
+    await tester.enterText(field, 'x' * 100);
+    await _tap(tester, _filled('Create Group'));
+    expect(find.widgetWithText(AppBar, 'x' * 100), findsOneWidget);
   });
 
   testWidgets('Create Group saves the picked emoji and color', (tester) async {

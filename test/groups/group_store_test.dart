@@ -204,6 +204,21 @@ void main() {
     expect(await store.removeMember('interrail-gang', 'naz'), isFalse);
   });
 
+  test('group names longer than the rules allow are refused', () async {
+    await bound();
+    final writes = service.writeCount;
+    expect(() => store.createGroup('x' * 101), throwsArgumentError);
+    expect(() => store.createGroup('🏖️' * 34), throwsArgumentError);
+    expect(
+      () => store.updateGroupDetails('interrail-gang', name: 'x' * 101),
+      throwsArgumentError,
+    );
+    expect(service.writeCount, writes);
+
+    final id = await store.createGroup('  ${'x' * 100}  ');
+    expect(store.byId(id)!.name, 'x' * 100);
+  });
+
   test('a member who does not own the group cannot remove others', () async {
     store = GroupStore(service: service)..bindUser('naz');
     await _settle();
