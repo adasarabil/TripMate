@@ -380,7 +380,9 @@ class GroupStore extends ChangeNotifier {
 
     final user = await _findUser(username);
     if (user == null) return InviteResult.unknownUser;
-    if (group.memberIds.contains(user.id)) return InviteResult.alreadyMember;
+    // Someone who left is still in memberIds; inviting them brings the
+    // group back for them.
+    if (group.isVisibleTo(user.id)) return InviteResult.alreadyMember;
 
     await _service.addMember(groupId, user.id);
     await _refresh(groupId);

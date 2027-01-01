@@ -141,6 +141,24 @@ void main() {
     expect(store.byId('interrail-gang')!.memberIds, hasLength(5));
   });
 
+  test('inviting someone who left the group brings it back for them', () async {
+    await service.leaveGroup('interrail-gang', 'naz');
+    await bound();
+    expect(store.byId('interrail-gang')!.hiddenByUserIds, ['naz']);
+
+    expect(
+      await store.inviteByUsername('interrail-gang', '@nazzagli'),
+      InviteResult.added,
+    );
+    final group = service.groups['interrail-gang']!;
+    expect(group.isVisibleTo('naz'), isTrue);
+    expect(group.memberIds.where((id) => id == 'naz'), hasLength(1));
+    expect(
+      await store.inviteByUsername('interrail-gang', '@nazzagli'),
+      InviteResult.alreadyMember,
+    );
+  });
+
   test('username invite handles empty, unknown, member and success', () async {
     await bound();
     const id = 'interrail-gang';

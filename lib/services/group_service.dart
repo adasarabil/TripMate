@@ -59,7 +59,8 @@ abstract interface class GroupService {
   /// an unknown code.
   Future<Group?> joinGroupWithCode(String normalizedCode, String userId);
 
-  /// Adds [userId] to the group's members.
+  /// Adds [userId] to the group's members. A member who left the group
+  /// sees it again.
   Future<void> addMember(String groupId, String userId);
 
   /// Removes [userId] from the group's members.
@@ -347,7 +348,11 @@ class FirestoreGroupService implements GroupService {
 
     final change = _arrayChange(userId, add: add);
     final batch = _db.batch()
-      ..update(_groups.doc(groupId), {'memberIds': change});
+      ..update(_groups.doc(groupId), {
+        'memberIds': change,
+        // Someone invited back after leaving sees the group again.
+        if (add) 'hiddenByUserIds': FieldValue.arrayRemove([userId]),
+      });
     for (final tripId in group.tripIds) {
       batch.update(_trips.doc(tripId), {'memberIds': change});
     }
