@@ -18,6 +18,10 @@ class UserStore extends ChangeNotifier {
   int _pendingLoads = 0;
   String? _errorMessage;
 
+  /// Goes up on every [clear], so a load that was still running for the
+  /// previous user does not refill the cache for the next one.
+  int _session = 0;
+
   bool get isLoading => _pendingLoads > 0;
   String? get errorMessage => _errorMessage;
 
@@ -39,30 +43,36 @@ class UserStore extends ChangeNotifier {
     };
     if (missing.isEmpty) return;
 
+    final session = _session;
     _pendingLoads++;
     _errorMessage = null;
     notifyListeners();
     try {
       final users = await _service.getUsersByIds(missing.toList());
+      if (session != _session) return;
       for (final user in users) {
         _usersById[user.id] = user;
       }
       _missingIds.addAll(missing.difference(_usersById.keys.toSet()));
     } catch (error) {
+      if (session != _session) return;
       _errorMessage = mapFirestoreException(
         error,
         fallback: 'Could not load user profiles.',
       ).message;
     } finally {
-      _pendingLoads--;
-      notifyListeners();
+      if (session == _session) {
+        _pendingLoads--;
+        notifyListeners();
+      }
     }
   }
 
   /// Looks up a user by username and caches the result.
   Future<AppUser?> findByUsername(String username) async {
+    final session = _session;
     final user = await _service.findByUsername(username);
-    if (user != null) putUser(user);
+    if (user != null && session == _session) putUser(user);
     return user;
   }
 
@@ -75,8 +85,10 @@ class UserStore extends ChangeNotifier {
 
   /// Forgets all cached profiles, for example after logging out.
   void clear() {
+    _session++;
     _usersById.clear();
     _missingIds.clear();
+    _pendingLoads = 0;
     _errorMessage = null;
     notifyListeners();
   }
