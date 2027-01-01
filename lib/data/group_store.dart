@@ -390,10 +390,12 @@ class GroupStore extends ChangeNotifier {
     return InviteResult.added;
   }
 
-  /// Removes a member. The owner cannot be removed. Returns whether it did.
+  /// Removes a member. Only the owner can, and the owner cannot be
+  /// removed. Returns whether it did.
   Future<bool> removeMember(String groupId, String userId) async {
     final group = byId(groupId);
     if (group == null ||
+        !isOwnerOf(groupId) ||
         userId == group.ownerId ||
         !group.memberIds.contains(userId)) {
       return false;

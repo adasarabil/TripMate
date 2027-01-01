@@ -186,6 +186,16 @@ void main() {
     expect(await store.removeMember('interrail-gang', 'naz'), isFalse);
   });
 
+  test('a member who does not own the group cannot remove others', () async {
+    store = GroupStore(service: service)..bindUser('naz');
+    await _settle();
+    final writes = service.writeCount;
+    expect(await store.removeMember('interrail-gang', 'ata'), isFalse);
+    expect(service.writeCount, writes);
+    expect(service.groups['interrail-gang']!.memberIds, contains('ata'));
+    expect(service.tripMemberIds['interrail-summer'], contains('ata'));
+  });
+
   test(
     'create group trims, makes the user owner and unique IDs/codes',
     () async {
