@@ -96,8 +96,8 @@ class LocalNotificationService implements NotificationService {
           >()
           ?.requestNotificationsPermission();
       return true;
-    } catch (error) {
-      debugPrint('Notifications are not available: $error');
+    } catch (_) {
+      // Notifications are optional; the app works without them.
       return false;
     }
   }();
@@ -118,8 +118,8 @@ class LocalNotificationService implements NotificationService {
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
       }
-    } catch (error) {
-      debugPrint('Could not schedule trip reminders: $error');
+    } catch (_) {
+      // A reminder that cannot be scheduled is skipped.
     }
   }
 
@@ -137,8 +137,8 @@ class LocalNotificationService implements NotificationService {
         body: body,
         notificationDetails: _activityDetails,
       );
-    } catch (error) {
-      debugPrint('Could not show a notification: $error');
+    } catch (_) {
+      // A notification that cannot be shown is skipped.
     }
   }
 
@@ -147,8 +147,8 @@ class LocalNotificationService implements NotificationService {
     if (!await _init()) return;
     try {
       await _plugin.cancelAllPendingNotifications();
-    } catch (error) {
-      debugPrint('Could not cancel trip reminders: $error');
+    } catch (_) {
+      // Nothing to cancel if notifications are unavailable.
     }
   }
 }
