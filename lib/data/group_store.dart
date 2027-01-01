@@ -337,9 +337,18 @@ class GroupStore extends ChangeNotifier {
   }
 
   /// Hides the group from My Groups without removing the membership.
+  /// The owner cannot leave: nobody could edit, hand over or delete the
+  /// group afterwards, so they have to hand it over or delete it first.
   Future<void> leaveGroup(String id) async {
     if (!isVisible(id)) return;
-    await _service.leaveGroup(id, _requireUser());
+    final uid = _requireUser();
+    if (isOwnerOf(id)) {
+      throw const DataServiceException(
+        'Make another member the owner or delete the group before leaving.',
+        code: 'failed-precondition',
+      );
+    }
+    await _service.leaveGroup(id, uid);
     await _refresh(id);
     unawaited(_log(id, GroupActivityType.left));
   }

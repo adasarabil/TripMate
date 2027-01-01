@@ -49,7 +49,14 @@ class _MyGroupsScreenState extends State<MyGroupsScreen> {
   });
 
   Future<void> _leave(Group group) => _guard(() async {
-    if (!await confirmLeaveGroup(context, group) || !mounted) return;
+    if (!await confirmLeaveGroup(
+          context,
+          group,
+          isOwner: context.read<GroupStore>().isOwnerOf(group.id),
+        ) ||
+        !mounted) {
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     try {

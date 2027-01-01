@@ -100,10 +100,34 @@ void main() {
     expect(_ctx(tester).read<GroupStore>().visibleGroups, hasLength(4));
   });
 
+  testWidgets('the owner is told to hand the group over before leaving', (
+    tester,
+  ) async {
+    await _openGroups(tester);
+    await _tap(tester, find.byTooltip('Options for Weekend Izmir'));
+    await _tap(tester, find.text('Leave'));
+    expect(find.text('You own this group'), findsOneWidget);
+    expect(find.textContaining('choose Make owner'), findsOneWidget);
+    await _tap(tester, _filled('OK'));
+    expect(find.text('Weekend Izmir'), findsOneWidget);
+    expect(_ctx(tester).read<GroupStore>().isVisible('weekend-izmir'), isTrue);
+
+    await _tap(tester, find.text('Weekend Izmir'));
+    await _tap(tester, find.byTooltip('Group options'));
+    await _tap(tester, find.text('Leave group'));
+    expect(find.text('You own this group'), findsOneWidget);
+    await _tap(tester, _filled('OK'));
+    expect(find.widgetWithText(AppBar, 'Weekend Izmir'), findsOneWidget);
+  });
+
   testWidgets('leave hides a group, Cancel keeps it, code joins it again', (
     tester,
   ) async {
     await _openGroups(tester);
+    await _ctx(tester)
+        .read<GroupStore>()
+        .transferOwnership('weekend-izmir', 'naz');
+    await tester.pumpAndSettle();
     await _tap(tester, find.byTooltip('Options for Weekend Izmir'));
     await _tap(tester, find.text('Leave'));
     await _tap(tester, find.text('Cancel'));
@@ -262,6 +286,10 @@ void main() {
     expect(find.text('No trips for this group yet.'), findsOneWidget);
     expect(_ctx(tester).read<TripStore>().byId('interrail-summer'), isNull);
 
+    await _ctx(tester)
+        .read<GroupStore>()
+        .transferOwnership('interrail-gang', 'naz');
+    await tester.pumpAndSettle();
     await _tap(tester, find.byTooltip('Group options'));
     await _tap(tester, find.text('Leave group'));
     await _tap(tester, _filled('Leave'));
@@ -538,7 +566,9 @@ void main() {
     Navigator.pop(_ctx(tester));
     await tester.pumpAndSettle();
 
-    context.read<GroupStore>().leaveGroup('balkan-tour');
+    final groups = context.read<GroupStore>();
+    await groups.transferOwnership('balkan-tour', 'naz');
+    await groups.leaveGroup('balkan-tour');
     Navigator.pushNamed<void>(
       context,
       AppRoute.groupDetail,

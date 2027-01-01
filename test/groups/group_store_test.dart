@@ -106,8 +106,29 @@ void main() {
     },
   );
 
+  test('the owner cannot leave until someone else owns the group', () async {
+    await bound();
+    await expectLater(
+      store.leaveGroup('interrail-gang'),
+      throwsA(
+        isA<DataServiceException>().having(
+          (e) => e.code,
+          'code',
+          'failed-precondition',
+        ),
+      ),
+    );
+    expect(store.isVisible('interrail-gang'), isTrue);
+    expect(service.groups['interrail-gang']!.hiddenByUserIds, isEmpty);
+
+    expect(await store.transferOwnership('interrail-gang', 'naz'), isTrue);
+    await store.leaveGroup('interrail-gang');
+    expect(store.isVisible('interrail-gang'), isFalse);
+  });
+
   test('leaving hides a group but keeps it for history and re-join', () async {
     await bound();
+    await store.transferOwnership('interrail-gang', 'naz');
     await store.leaveGroup('interrail-gang');
     expect(
       store.visibleGroups.map((g) => g.id),
@@ -248,6 +269,7 @@ void main() {
       expect(latest.type, GroupActivityType.memberRemoved);
       expect(latest.targetUserId, 'naz');
 
+      await store.transferOwnership(groupId, 'ata');
       await store.leaveGroup(groupId);
       await _settle();
       expect(types().first, GroupActivityType.left);

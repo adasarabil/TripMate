@@ -228,14 +228,47 @@ Future<bool> confirmAction(
   return confirmed == true && context.mounted;
 }
 
-/// Leave confirmation shared by My Groups and Group Detail.
-Future<bool> confirmLeaveGroup(BuildContext context, Group group) =>
-    confirmAction(
-      context,
-      title: 'Leave group?',
-      message:
-          'Leave “${group.name}”? It disappears from My Groups. Its trips '
-          'and expenses stay, and you can join again with code '
-          '${group.inviteCode}.',
-      confirmLabel: 'Leave',
+/// Leave confirmation shared by My Groups and Group Detail. The owner
+/// cannot leave, so they are told how to hand the group over instead.
+Future<bool> confirmLeaveGroup(
+  BuildContext context,
+  Group group, {
+  required bool isOwner,
+}) async {
+  if (isOwner) {
+    final alone = group.memberIds
+        .where((id) => id != group.ownerId)
+        .every(group.hiddenByUserIds.contains);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('You own this group'),
+        content: Text(
+          alone
+              ? 'You are the only member of “${group.name}”. Delete the '
+                    'group from its options instead of leaving it.'
+              : 'Make another member the owner of “${group.name}” before '
+                    'leaving, so someone can still manage it. Tap a member '
+                    'and choose Make owner.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
     );
+    return false;
+  }
+  if (!context.mounted) return false;
+  return confirmAction(
+    context,
+    title: 'Leave group?',
+    message:
+        'Leave “${group.name}”? It disappears from My Groups. Its trips '
+        'and expenses stay, and you can join again with code '
+        '${group.inviteCode}.',
+    confirmLabel: 'Leave',
+  );
+}
