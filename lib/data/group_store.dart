@@ -337,9 +337,18 @@ class GroupStore extends ChangeNotifier {
   }
 
   /// Hides the group from My Groups without removing the membership.
+  /// The owner cannot leave: nobody could edit, hand over or delete the
+  /// group afterwards, so they have to hand it over or delete it first.
   Future<void> leaveGroup(String id) async {
     if (!isVisible(id)) return;
-    await _service.leaveGroup(id, _requireUser());
+    final uid = _requireUser();
+    if (isOwnerOf(id)) {
+      throw const DataServiceException(
+        'Make another member the owner or delete the group before leaving.',
+        code: 'failed-precondition',
+      );
+    }
+    await _service.leaveGroup(id, uid);
     await _refresh(id);
     unawaited(_log(id, GroupActivityType.left));
   }
@@ -371,7 +380,9 @@ class GroupStore extends ChangeNotifier {
 
     final user = await _findUser(username);
     if (user == null) return InviteResult.unknownUser;
-    if (group.memberIds.contains(user.id)) return InviteResult.alreadyMember;
+    // Someone who left is still in memberIds; inviting them brings the
+    // group back for them.
+    if (group.isVisibleTo(user.id)) return InviteResult.alreadyMember;
 
     await _service.addMember(groupId, user.id);
     await _refresh(groupId);
@@ -381,10 +392,12 @@ class GroupStore extends ChangeNotifier {
     return InviteResult.added;
   }
 
-  /// Removes a member. The owner cannot be removed. Returns whether it did.
+  /// Removes a member. Only the owner can, and the owner cannot be
+  /// removed. Returns whether it did.
   Future<bool> removeMember(String groupId, String userId) async {
     final group = byId(groupId);
     if (group == null ||
+        !isOwnerOf(groupId) ||
         userId == group.ownerId ||
         !group.memberIds.contains(userId)) {
       return false;
@@ -431,6 +444,13 @@ class GroupStore extends ChangeNotifier {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       throw ArgumentError.value(name, 'name', 'must not be empty');
+    }
+    if (!Group.nameFits(trimmed)) {
+      throw ArgumentError.value(
+        name,
+        'name',
+        'must be at most ${Group.maxNameLength} characters',
+      );
     }
     return trimmed;
   }

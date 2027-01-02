@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripmate/data/user_store.dart';
 import 'package:tripmate/models/app_user.dart';
@@ -76,4 +78,38 @@ void main() {
     expect(store.byId('u1'), isNull);
     expect(notified, 2);
   });
+
+  test('a load still running at logout does not refill the cache', () async {
+    final service = _SlowUserService();
+    final store = UserStore(service);
+
+    final load = store.ensureLoaded(['naz']);
+    expect(store.isLoading, isTrue);
+    store.clear();
+    expect(store.isLoading, isFalse);
+
+    service.reply.complete();
+    await load;
+    expect(store.byId('naz'), isNull);
+    expect(store.isLoading, isFalse);
+
+    // The next user's own load still works.
+    service.reply = Completer<void>()..complete();
+    await store.ensureLoaded(['ata']);
+    expect(store.firstNameOf('ata'), 'Ata');
+  });
+}
+
+/// Answers profile lookups only when [reply] completes.
+class _SlowUserService extends FakeUserService {
+  _SlowUserService()
+    : super(initialUsers: FakeUserService.seeded().users.values);
+
+  Completer<void> reply = Completer<void>();
+
+  @override
+  Future<List<AppUser>> getUsersByIds(List<String> uids) async {
+    await reply.future;
+    return super.getUsersByIds(uids);
+  }
 }

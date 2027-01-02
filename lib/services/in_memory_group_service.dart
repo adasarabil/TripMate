@@ -215,6 +215,7 @@ class InMemoryGroupService implements GroupService {
     final group = _require(groupId);
     _groups[groupId] = group.copyWith(
       memberIds: _withId(group.memberIds, userId),
+      hiddenByUserIds: _withoutId(group.hiddenByUserIds, userId),
     );
     _syncTrips(group, userId, add: true);
     _changed();

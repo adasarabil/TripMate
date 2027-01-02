@@ -30,6 +30,13 @@ class Group {
   /// Number of colors a group can pick from; [colorIndex] is below this.
   static const colorCount = 8;
 
+  /// Longest group name the security rules accept. The rules count UTF-16
+  /// code units, like [String.length], so an emoji counts as 2 or more.
+  static const maxNameLength = 100;
+
+  /// Whether [name], once trimmed, is short enough for the rules.
+  static bool nameFits(String name) => name.trim().length <= maxNameLength;
+
   final String id;
   final String name;
   final String inviteCode;

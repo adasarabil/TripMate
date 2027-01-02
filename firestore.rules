@@ -360,8 +360,12 @@ service cloud.firestore {
         (!request.resource.data.diff(resource.data).affectedKeys()
             .hasAny(['ownerId', 'name', 'emoji', 'colorIndex']) ||
           resource.data.ownerId == request.auth.uid) &&
-        (request.resource.data.ownerId == resource.data.ownerId ||
-          !(request.resource.data.ownerId in request.resource.data.hiddenByUserIds)) &&
+        // Only the owner removes members; anyone in the group may add one.
+        (request.resource.data.memberIds.hasAll(resource.data.memberIds) ||
+          resource.data.ownerId == request.auth.uid) &&
+        // The owner, old or new, never leaves; otherwise nobody could
+        // manage the group.
+        !(request.resource.data.ownerId in request.resource.data.hiddenByUserIds) &&
         request.resource.data.ownerId in request.resource.data.memberIds &&
         isValidGroup(request.resource.data, groupId);
     }

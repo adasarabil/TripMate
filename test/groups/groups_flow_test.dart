@@ -9,6 +9,7 @@ import 'package:tripmate/data/settings_provider.dart';
 import 'package:tripmate/data/trip_store.dart';
 import 'package:tripmate/features/groups/invite_qr.dart';
 import 'package:tripmate/main.dart';
+import 'package:tripmate/models/group.dart';
 import 'package:tripmate/models/user_preferences.dart';
 import 'package:tripmate/services/preferences_service.dart';
 import 'package:tripmate/services/service_exception.dart';
@@ -100,10 +101,34 @@ void main() {
     expect(_ctx(tester).read<GroupStore>().visibleGroups, hasLength(4));
   });
 
+  testWidgets('the owner is told to hand the group over before leaving', (
+    tester,
+  ) async {
+    await _openGroups(tester);
+    await _tap(tester, find.byTooltip('Options for Weekend Izmir'));
+    await _tap(tester, find.text('Leave'));
+    expect(find.text('You own this group'), findsOneWidget);
+    expect(find.textContaining('choose Make owner'), findsOneWidget);
+    await _tap(tester, _filled('OK'));
+    expect(find.text('Weekend Izmir'), findsOneWidget);
+    expect(_ctx(tester).read<GroupStore>().isVisible('weekend-izmir'), isTrue);
+
+    await _tap(tester, find.text('Weekend Izmir'));
+    await _tap(tester, find.byTooltip('Group options'));
+    await _tap(tester, find.text('Leave group'));
+    expect(find.text('You own this group'), findsOneWidget);
+    await _tap(tester, _filled('OK'));
+    expect(find.widgetWithText(AppBar, 'Weekend Izmir'), findsOneWidget);
+  });
+
   testWidgets('leave hides a group, Cancel keeps it, code joins it again', (
     tester,
   ) async {
     await _openGroups(tester);
+    await _ctx(tester)
+        .read<GroupStore>()
+        .transferOwnership('weekend-izmir', 'naz');
+    await tester.pumpAndSettle();
     await _tap(tester, find.byTooltip('Options for Weekend Izmir'));
     await _tap(tester, find.text('Leave'));
     await _tap(tester, find.text('Cancel'));
@@ -262,6 +287,10 @@ void main() {
     expect(find.text('No trips for this group yet.'), findsOneWidget);
     expect(_ctx(tester).read<TripStore>().byId('interrail-summer'), isNull);
 
+    await _ctx(tester)
+        .read<GroupStore>()
+        .transferOwnership('interrail-gang', 'naz');
+    await tester.pumpAndSettle();
     await _tap(tester, find.byTooltip('Group options'));
     await _tap(tester, find.text('Leave group'));
     await _tap(tester, _filled('Leave'));
@@ -294,6 +323,37 @@ void main() {
 
     await _tap(tester, find.byType(BackButton));
     expect(find.text('You added Elif'), findsOneWidget);
+  });
+
+  testWidgets('Create Group keeps the name within the rules limit', (
+    tester,
+  ) async {
+    await _openGroups(tester);
+    await _tap(tester, find.byTooltip('Create Group'));
+    final field = find.byType(TextFormField);
+
+    // Typing or pasting more than 100 characters is cut at 100.
+    await tester.enterText(field, 'Interrail ' * 15);
+    await tester.pump();
+    expect(
+      tester.widget<TextFormField>(field).controller!.text.length,
+      Group.maxNameLength,
+    );
+    expect(find.text('100/100'), findsOneWidget);
+
+    // 40 emoji fit the counter, but the rules count 3 code units for each,
+    // 120 in total, so the form stops them before saving.
+    await tester.enterText(field, '🏖️' * 40);
+    await _tap(tester, _filled('Create Group'));
+    expect(
+      find.text('Use a shorter name (emoji count as 2 or more)'),
+      findsOneWidget,
+    );
+    expect(_ctx(tester).read<GroupStore>().visibleGroups, hasLength(3));
+
+    await tester.enterText(field, 'x' * 100);
+    await _tap(tester, _filled('Create Group'));
+    expect(find.widgetWithText(AppBar, 'x' * 100), findsOneWidget);
   });
 
   testWidgets('Create Group saves the picked emoji and color', (tester) async {
@@ -538,7 +598,9 @@ void main() {
     Navigator.pop(_ctx(tester));
     await tester.pumpAndSettle();
 
-    context.read<GroupStore>().leaveGroup('balkan-tour');
+    final groups = context.read<GroupStore>();
+    await groups.transferOwnership('balkan-tour', 'naz');
+    await groups.leaveGroup('balkan-tour');
     Navigator.pushNamed<void>(
       context,
       AppRoute.groupDetail,

@@ -106,8 +106,29 @@ void main() {
     },
   );
 
+  test('the owner cannot leave until someone else owns the group', () async {
+    await bound();
+    await expectLater(
+      store.leaveGroup('interrail-gang'),
+      throwsA(
+        isA<DataServiceException>().having(
+          (e) => e.code,
+          'code',
+          'failed-precondition',
+        ),
+      ),
+    );
+    expect(store.isVisible('interrail-gang'), isTrue);
+    expect(service.groups['interrail-gang']!.hiddenByUserIds, isEmpty);
+
+    expect(await store.transferOwnership('interrail-gang', 'naz'), isTrue);
+    await store.leaveGroup('interrail-gang');
+    expect(store.isVisible('interrail-gang'), isFalse);
+  });
+
   test('leaving hides a group but keeps it for history and re-join', () async {
     await bound();
+    await store.transferOwnership('interrail-gang', 'naz');
     await store.leaveGroup('interrail-gang');
     expect(
       store.visibleGroups.map((g) => g.id),
@@ -118,6 +139,24 @@ void main() {
     expect((await store.joinWithCode('TRP-4K9X')).$1, JoinResult.joined);
     expect(store.isVisible('interrail-gang'), isTrue);
     expect(store.byId('interrail-gang')!.memberIds, hasLength(5));
+  });
+
+  test('inviting someone who left the group brings it back for them', () async {
+    await service.leaveGroup('interrail-gang', 'naz');
+    await bound();
+    expect(store.byId('interrail-gang')!.hiddenByUserIds, ['naz']);
+
+    expect(
+      await store.inviteByUsername('interrail-gang', '@nazzagli'),
+      InviteResult.added,
+    );
+    final group = service.groups['interrail-gang']!;
+    expect(group.isVisibleTo('naz'), isTrue);
+    expect(group.memberIds.where((id) => id == 'naz'), hasLength(1));
+    expect(
+      await store.inviteByUsername('interrail-gang', '@nazzagli'),
+      InviteResult.alreadyMember,
+    );
   });
 
   test('username invite handles empty, unknown, member and success', () async {
@@ -163,6 +202,31 @@ void main() {
     expect(store.byId('interrail-gang')!.memberIds, isNot(contains('naz')));
     expect(service.tripMemberIds['interrail-summer'], isNot(contains('naz')));
     expect(await store.removeMember('interrail-gang', 'naz'), isFalse);
+  });
+
+  test('group names longer than the rules allow are refused', () async {
+    await bound();
+    final writes = service.writeCount;
+    expect(() => store.createGroup('x' * 101), throwsArgumentError);
+    expect(() => store.createGroup('🏖️' * 34), throwsArgumentError);
+    expect(
+      () => store.updateGroupDetails('interrail-gang', name: 'x' * 101),
+      throwsArgumentError,
+    );
+    expect(service.writeCount, writes);
+
+    final id = await store.createGroup('  ${'x' * 100}  ');
+    expect(store.byId(id)!.name, 'x' * 100);
+  });
+
+  test('a member who does not own the group cannot remove others', () async {
+    store = GroupStore(service: service)..bindUser('naz');
+    await _settle();
+    final writes = service.writeCount;
+    expect(await store.removeMember('interrail-gang', 'ata'), isFalse);
+    expect(service.writeCount, writes);
+    expect(service.groups['interrail-gang']!.memberIds, contains('ata'));
+    expect(service.tripMemberIds['interrail-summer'], contains('ata'));
   });
 
   test(
@@ -248,6 +312,7 @@ void main() {
       expect(latest.type, GroupActivityType.memberRemoved);
       expect(latest.targetUserId, 'naz');
 
+      await store.transferOwnership(groupId, 'ata');
       await store.leaveGroup(groupId);
       await _settle();
       expect(types().first, GroupActivityType.left);
